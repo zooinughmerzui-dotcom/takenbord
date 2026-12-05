@@ -10,7 +10,7 @@ const planCode = [...html.matchAll(/\/\*PLAN\*\/([\s\S]*?)\/\*END\*\//g)].map(m 
 if (!planCode) throw new Error('Planning code not found in index.html');
 
 const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-if (!raw) throw new Error('Secret FIREBASE_SERVICE_ACCOUNT is missing');
+if (!raw) { console.log('Secret FIREBASE_SERVICE_ACCOUNT ontbreekt nog; niets verstuurd.'); process.exit(0); }
 initializeApp({ credential: cert(JSON.parse(raw)) });
 const fs = getFirestore();
 const APP_URL = process.env.APP_URL || '';
