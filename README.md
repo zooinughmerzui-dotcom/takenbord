@@ -7,7 +7,7 @@ Gedeeld takenbord voor twee broers: taken eerlijk verdelen, afvinken, doorgeven 
 - **App:** `index.html`, gehost met GitHub Pages. Installeer hem op Android via Chrome → ⋮ → *Toevoegen aan startscherm*.
 - **Opslag en inloggen:** Firebase (gratis Spark-plan). Alleen de twee Google-accounts in de Firestore-regels hebben toegang.
 - **Meldingen:** [ntfy](https://ntfy.sh). Ieder heeft een eigen geheim kanaal (te vinden in de app onder *Instellingen*). Porren, doorgeven en "ik ga" sturen direct een melding.
-- **Ochtendmelding:** `.github/workflows/ochtend.yml` draait elke dag om ongeveer 07:07 (wintertijd) en stuurt ieder zijn taken. Starten met de hand kan via *Actions → Ochtendmelding → Run workflow*.
+- **Ochtendoverzicht:** `.github/workflows/ochtend.yml` draait elk kwartier; ieder krijgt zijn overzicht op de tijd die hij in *Instellingen* kiest (standaard 07:00, ouders 08:00). Met de hand starten (*Actions → Ochtendmelding → Run workflow*) stuurt het meteen naar iedereen.
 
 ## Eenmalige instellingen
 

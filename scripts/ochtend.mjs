@@ -15,10 +15,15 @@ initializeApp({ credential: cert(JSON.parse(raw)) });
 const fs = getFirestore();
 const APP_URL = process.env.APP_URL || '';
 const DRY = process.env.DRY_RUN === '1';
+const FORCE = process.env.FORCE === '1';
 
 const pad = n => String(n).padStart(2, '0');
 const now = new Date(); // TZ=Europe/Amsterdam is set by the workflow
 const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+const nowHM = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+const DEFAULT_TIME = { a: '07:00', b: '07:00', p: '08:00' };
+const sentRef = fs.doc('huis/verzonden');
 
 const settingsSnap = await fs.doc('huis/instellingen').get();
 if (!settingsSnap.exists) { console.log('Nog geen instellingen; niets verstuurd.'); process.exit(0); }
@@ -39,6 +44,14 @@ const P = vm.runInContext(planCode + '\n;({itemsOn, nice, nm, add, wt, slots})',
 
 if (S.end && today > P.add(S.end, 3)) { console.log('Vakantie voorbij; niets verstuurd.'); process.exit(0); }
 
+const sent = { ...((await sentRef.get()).data() || {}) };
+const timeOf = k => (S.digest && k in S.digest) ? S.digest[k] : DEFAULT_TIME[k];
+const mins = hm => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + (m || 0); };
+// send at the chosen time, or up to 3 hours later if GitHub started the run late; never again the same day
+const due = k => FORCE || (!!timeOf(k) && mins(nowHM) >= mins(timeOf(k)) && mins(nowHM) < mins(timeOf(k)) + 180 && sent[k] !== today);
+const markSent = k => { if (!DRY && !FORCE) sent[k] = today; };
+if (!['a', 'b', 'p'].some(due)) { console.log(`${nowHM}: niemand aan de beurt.`); process.exit(0); }
+
 const yesterday = P.add(today, -1);
 const todayItems = P.itemsOn(today);
 ctx.today = yesterday; ctx.autoCache = {};
@@ -48,6 +61,7 @@ ctx.today = today; ctx.autoCache = {};
 for (const k of ['a', 'b']) {
   const topic = S.topics && S.topics[k];
   if (!topic) { console.log(`Geen meldingskanaal voor ${k}`); continue; }
+  if (!due(k)) continue;
   const mine = todayItems.filter(i => i.who === k || i.who === 'samen');
   const pts = mine.reduce((s, i) => s + P.wt(i.t), 0);
   const lines = mine.map(i => {
@@ -72,12 +86,12 @@ for (const k of ['a', 'b']) {
     body: JSON.stringify({ topic, title, message, click: APP_URL || undefined, tags: ['sunrise'] }),
   });
   console.log(`${S.names[k]}: ${res.status}`);
-  if (!res.ok) process.exitCode = 1;
+  if (!res.ok) process.exitCode = 1; else markSent(k);
 }
 
 // Parents: one short summary on their own channel
 const pTopic = S.topics && S.topics.p;
-if (pTopic && (S.parents || []).length) {
+if (pTopic && (S.parents || []).length && due('p')) {
   const line = k => {
     const mine = todayItems.filter(i => i.who === k || i.who === 'samen');
     const y = yItems.filter(i => i.who === k || i.who === 'samen');
@@ -95,6 +109,8 @@ if (pTopic && (S.parents || []).length) {
   else {
     const res = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: pTopic, title, message, click: APP_URL || undefined, tags: ['house'] }) });
     console.log(`Ouders: ${res.status}`);
-    if (!res.ok) process.exitCode = 1;
+    if (!res.ok) process.exitCode = 1; else markSent('p');
   }
 }
+
+if (!DRY && !FORCE) await sentRef.set(sent);

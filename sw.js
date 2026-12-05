@@ -1,5 +1,5 @@
 // Keeps the app shell available offline. Pages are fetched network-first, so an update shows on the next open.
-const CACHE = 'takenbord-v7';
+const CACHE = 'takenbord-v8';
 const SHELL = ['./', 'index.html', 'firebase-config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

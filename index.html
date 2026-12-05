@@ -414,6 +414,7 @@ function openSettings(){
   <div class="two"><label class="f"><span>Ouders vertrekken</span><input id="ss" type="date" value="${esc(S.start)}"></label><label class="f"><span>Ouders terug</span><input id="se" type="date" value="${esc(S.end)}"></label></div>
   <label class="f"><span>Ouders, mogen alles</span><input id="sp" value="${esc((S.parents||[]).join(', '))}" placeholder="papa@gmail.com, mama@gmail.com"></label><p class="note" style="margin-top:-6px">Kunnen taken en boodschappen toevoegen, afvinken, porren en berichtjes sturen.</p>
   <label class="f"><span>Alleen meekijken</span><input id="sv" value="${esc((S.viewers||[]).join(', '))}" placeholder="opa@gmail.com"></label><p class="note" style="margin-top:-6px">Google-adressen, gescheiden door komma's. Zien alles, kunnen niets aanpassen.</p>
+  ${mk?`<label class="f"><span>Mijn ochtendoverzicht om (leeg = geen overzicht)</span><input id="sd" type="time" value="${esc(S.digest&&mk in S.digest?S.digest[mk]:(mk==='p'?'08:00':'07:00'))}" style="max-width:160px"></label><p class="note" style="margin-top:-6px">${mk==='p'?'Geldt voor papa en mama samen. ':''}Komt binnen via ntfy, hooguit een kwartier na deze tijd.</p>`:''}
   ${topic?`<div class="f"><span>Meldingen op je telefoon</span><p class="note" style="margin-top:0">Installeer de app ntfy, tik op + en abonneer je op dit kanaal (server ntfy.sh). Houd de naam geheim.</p><div class="who"><code style="padding:10px;background:var(--card);border-radius:8px;overflow-wrap:anywhere">${esc(topic)}</code><button class="btn ghost" id="copyT" type="button">Kopieer</button><button class="btn ghost" id="testT" type="button">Testmelding</button></div></div>`:''}
   <p class="note">Ingelogd als ${esc(myId||'')}.</p>
   <p class="alert hide" id="dmsg" role="alert"></p>
@@ -570,6 +571,7 @@ async function onClick(e){
     if(!s.emails.a||!s.emails.b){msg('Vul beide Google-adressen in.');return}
     if(s.start&&s.end&&s.end<s.start){msg('De terugkomstdatum ligt vóór de vertrekdatum.');return}
     s.topics=s.topics||{};for(const k of['a','b','p'])if(!s.topics[k])s.topics[k]='takenbord-'+k+'-'+rnd();
+    const mk2=myKey();if(mk2&&$('sd')){s.digest={...(s.digest||{})};s.digest[mk2]=$('sd').value}
     delete s.ids;S=s;hasS=true;closeDlg();msg('');render();await w(()=>db.doc('huis/instellingen').set(s));return}
   if(b.id==='copyT'){try{await navigator.clipboard.writeText(S.topics[myKey()]);b.textContent='Gekopieerd'}catch(e){b.textContent='Selecteer en kopieer'}return}
   if(b.id==='testT'){await push(myKey(),'Testmelding','Meldingen van het takenbord komen binnen.');b.textContent='Verstuurd';return}

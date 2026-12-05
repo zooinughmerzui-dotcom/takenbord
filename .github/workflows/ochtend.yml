@@ -2,7 +2,7 @@ name: Ochtendmelding
 
 on:
   schedule:
-    - cron: '7 6 * * *'   # 06:07 UTC = 07:07 in Nederland (wintertijd). GitHub kan een paar minuten later starten.
+    - cron: '2,17,32,47 * * * *'   # elk kwartier; het script stuurt ieder zijn overzicht op de tijd uit Instellingen
   workflow_dispatch:       # handmatig starten via het tabblad Actions
 
 permissions:
@@ -23,13 +23,14 @@ jobs:
         run: node scripts/ochtend.mjs
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
           APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
       # GitHub zet geplande taken in openbare repositories na 60 dagen zonder activiteit uit.
-      # Elke maandag een klein commit voorkomt dat.
+      # Eén klein commit per maandag voorkomt dat.
       - name: Hartslag (maandag)
         if: ${{ always() }}
         run: |
-          if [ "$(date +%u)" = "1" ]; then
+          if [ "$(date +%u)" = "1" ] && ! grep -q "$(date +%F)" .github/hartslag.txt 2>/dev/null; then
             date -Iseconds > .github/hartslag.txt
             git config user.name "takenbord-bot"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
