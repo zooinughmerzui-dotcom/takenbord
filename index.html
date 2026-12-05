@@ -394,7 +394,7 @@ const myKey=()=>me()||(isParent()?'p':null);
 const who2=p=>p.fromName||(p.from==='p'?'Papa of mama':nm(p.from));
 function applyRole(){
   if(!myId)return;const v=isViewer();canWrite=!v;
-  $('newTask').classList.toggle('hide',v);$('sendMsg').classList.toggle('hide',!isParent());
+  $('newTask').classList.toggle('hide',v);$('sendMsg').classList.toggle('hide',v||!myKey());
   $('role').classList.toggle('hide',!v);
   if(v)$('role').textContent='Je kijkt mee. Alleen '+nm('a')+' en '+nm('b')+' kunnen taken aanpassen of afvinken.';
 }
@@ -476,17 +476,20 @@ async function give(key){
   push(other(from),'Taak doorgegeven',who2(pr)+' '+txt);
   if(par)push(from,'Taak overgenomen',myName+' heeft "'+t.title+'" ('+when+') aan '+nm(other(from))+' gegeven.');
 }
+const nmTo=k=>k==='p'?'Papa en mama':nm(k);
 function openMessage(){
-  openDlg(`<h2>Bericht sturen</h2><div class="f"><span>Aan</span><div class="who"><button class="btn ghost" data-to="a" aria-pressed="false" type="button">${esc(nm('a'))}</button><button class="btn ghost" data-to="b" aria-pressed="false" type="button">${esc(nm('b'))}</button><button class="btn ghost" data-to="ab" aria-pressed="true" type="button">Allebei</button></div></div>
-  <label class="f"><span>Bericht</span><input id="mt" maxlength="200" placeholder="Bijv. vergeet de planten niet"></label><p class="alert hide" id="dmsg" role="alert"></p>
+  const mk=myKey();const ts=['a','b','p'].filter(k=>k!==mk&&(k!=='p'||(S.parents||[]).length));
+  openDlg(`<h2>Bericht sturen</h2><div class="f"><span>Aan</span><div class="who">${ts.map(k=>`<button class="btn ghost" data-to="${k}" aria-pressed="false" type="button">${esc(nmTo(k))}</button>`).join('')}${ts.length>1?`<button class="btn ghost" data-to="${ts.join('')}" aria-pressed="true" type="button">Iedereen</button>`:''}</div></div>
+  <label class="f"><span>Bericht</span><input id="mt" maxlength="200" placeholder="${mk==='p'?'Bijv. vergeet de planten niet':'Bijv. alles gaat goed hier'}"></label><p class="alert hide" id="dmsg" role="alert"></p>
   <div class="acts"><span class="sp"></span><button class="btn ghost" data-close type="button">Annuleren</button><button class="btn" id="sendM" type="button">Versturen</button></div>`);
-  $('dlg').dataset.to='ab';
+  $('dlg').dataset.to=ts.join('');if(ts.length===1)$('dlg').querySelector('[data-to]').setAttribute('aria-pressed','true');
 }
 async function sendMessage(){
   const text=$('mt').value.trim();if(!text){$('mt').focus();return}
-  const tos=$('dlg').dataset.to==='ab'?['a','b']:[$('dlg').dataset.to];closeDlg();
-  for(const to of tos){const rec={kind:'bericht',to,from:'p',fromName:myName,text,date:today,at:new Date().toISOString(),seen:false};
-    if(!await w(()=>db.collection('porren').add(rec)))return;push(to,'Bericht van '+myName,text)}
+  const mk=myKey();if(!mk)return;const tos=[...$('dlg').dataset.to];closeDlg();
+  const from=mk==='p'?myName:nm(mk);
+  for(const to of tos){const rec={kind:'bericht',to,from:mk,fromName:mk==='p'?myName:'',text,date:today,at:new Date().toISOString(),seen:false};
+    if(!await w(()=>db.collection('porren').add(rec)))return;push(to,'Bericht van '+from,text)}
   msg('Bericht verstuurd.');setTimeout(()=>msg(''),3000);
 }
 async function ack(id){
@@ -568,8 +571,8 @@ async function onClick(e){
     if(s.start&&s.end&&s.end<s.start){msg('De terugkomstdatum ligt vóór de vertrekdatum.');return}
     s.topics=s.topics||{};for(const k of['a','b','p'])if(!s.topics[k])s.topics[k]='takenbord-'+k+'-'+rnd();
     delete s.ids;S=s;hasS=true;closeDlg();msg('');render();await w(()=>db.doc('huis/instellingen').set(s));return}
-  if(b.id==='copyT'){try{await navigator.clipboard.writeText(S.topics[me()]);b.textContent='Gekopieerd'}catch(e){b.textContent='Selecteer en kopieer'}return}
-  if(b.id==='testT'){await push(me(),'Testmelding','Meldingen van het takenbord komen binnen.');b.textContent='Verstuurd';return}
+  if(b.id==='copyT'){try{await navigator.clipboard.writeText(S.topics[myKey()]);b.textContent='Gekopieerd'}catch(e){b.textContent='Selecteer en kopieer'}return}
+  if(b.id==='testT'){await push(myKey(),'Testmelding','Meldingen van het takenbord komen binnen.');b.textContent='Verstuurd';return}
   if(b.id==='logout'){closeDlg();await AU.signOut(auth);return}
   if(b.id==='login'){try{await AU.signInWithPopup(auth,new AU.GoogleAuthProvider())}catch(e){$('lerr').textContent=e&&e.code==='auth/popup-blocked'?'De browser blokkeerde het inlogvenster. Sta pop-ups toe en probeer opnieuw.':e&&e.code==='auth/popup-closed-by-user'?'':'Inloggen lukte niet ('+(e&&e.code||'onbekend')+').'}return}
   if(b.id==='saveT'){

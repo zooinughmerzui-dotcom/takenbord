@@ -74,3 +74,27 @@ for (const k of ['a', 'b']) {
   console.log(`${S.names[k]}: ${res.status}`);
   if (!res.ok) process.exitCode = 1;
 }
+
+// Parents: one short summary on their own channel
+const pTopic = S.topics && S.topics.p;
+if (pTopic && (S.parents || []).length) {
+  const line = k => {
+    const mine = todayItems.filter(i => i.who === k || i.who === 'samen');
+    const y = yItems.filter(i => i.who === k || i.who === 'samen');
+    const yDone = y.filter(i => done[i.key]).length;
+    return `${S.names[k]}: ${mine.length} ${mine.length === 1 ? 'taak' : 'taken'} vandaag` + (y.length ? `, gisteren ${yDone} van ${y.length} gedaan` : '');
+  };
+  const open = todayItems.filter(i => i.late).length;
+  const parts = [line('a'), line('b')];
+  if (open) parts.push(`${open} ${open === 1 ? 'taak is' : 'taken zijn'} blijven liggen.`);
+  const pPokes = pokes.filter(p => p.to === 'p' && p.date >= yesterday).map(p => `${p.fromName || P.nm(p.from)}: ${p.text}`);
+  if (pPokes.length) parts.push(pPokes.join('\n'));
+  const title = 'Takenbord thuis vandaag';
+  const message = parts.join('\n');
+  if (DRY) console.log(`--- ${pTopic}\n${title}\n${message}`);
+  else {
+    const res = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: pTopic, title, message, click: APP_URL || undefined, tags: ['house'] }) });
+    console.log(`Ouders: ${res.status}`);
+    if (!res.ok) process.exitCode = 1;
+  }
+}
