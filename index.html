@@ -110,6 +110,7 @@ button:disabled{cursor:default;opacity:.5}
 .late{color:var(--b);font-weight:600}
 .ra{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
 .sw{border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:10px;min-height:40px;padding:0 10px;font-size:14px;font-weight:600;white-space:nowrap}
+.tm{font-weight:800;font-size:18px;font-variant-numeric:tabular-nums;min-width:3.2em}
 .pips{letter-spacing:1px;color:var(--mute);font-size:12px}
 .empty{padding:28px 20px;background:var(--card);border-radius:14px;text-align:center}
 .empty button,.btn{border:0;background:var(--ink);color:var(--bg);border-radius:12px;min-height:44px;padding:0 18px;font-weight:600;margin:6px}
@@ -237,32 +238,36 @@ function level(k,d){
   return (R.weekly&&R.weekly[k]&&R.weekly[k][parse(d).getDay()])||'vrij';
 }
 const cap=(k,d)=>CAP[level(k,d)]??1;
-function baseWho(t,d){
-  if(t.who==='beurt'){const b=t.begin||'a';let k=occIndex(t,d)%2===0?b:other(b);if(cap(k,d)===0&&cap(other(k),d)>0)k=other(k);return k}
-  if(t.who==='auto'){const m=monday(d);if(!autoCache[m])autoCache[m]=planWeek(m);return autoCache[m][d+'_'+t.id]||'a'}
+const slots=t=>Math.max(1,Math.min(6,(Array.isArray(t.times)&&t.times.length)||+t.perDay||1));
+const skey=(d,t,j)=>d+'_'+t.id+(j?'~'+j:'');
+function baseWho(t,d,j=0){
+  if(t.who==='beurt'){const b=t.begin||'a';let k=(occIndex(t,d)*slots(t)+j)%2===0?b:other(b);if(cap(k,d)===0&&cap(other(k),d)>0)k=other(k);return k}
+  if(t.who==='auto'){const m=monday(d);if(!autoCache[m])autoCache[m]=planWeek(m);return autoCache[m][skey(d,t,j)]||'a'}
   return t.who;
 }
 function planWeek(m){
   const res={},load={a:0,b:0};
   const sorted=[...tasks].sort((x,y)=>x.id<y.id?-1:1);
   for(let i=0;i<7;i++){const d=add(m,i);const day={a:0,b:0};
-    for(const t of sorted)if(t.who!=='auto'&&t.who!=='samen'&&occurs(t,d)){const k=baseWho(t,d);load[k]+=wt(t);day[k]+=wt(t)}
-    const autos=sorted.filter(t=>t.who==='auto'&&occurs(t,d)).sort((x,y)=>wt(y)-wt(x)||(x.id<y.id?-1:1));
+    for(const t of sorted)if(t.who!=='auto'&&t.who!=='samen'&&occurs(t,d))for(let j=0;j<slots(t);j++){const k=baseWho(t,d,j);load[k]+=wt(t);day[k]+=wt(t)}
+    const autos=sorted.filter(t=>t.who==='auto'&&occurs(t,d)).flatMap(t=>Array.from({length:slots(t)},(_,j)=>({t,j}))).sort((x,y)=>wt(y.t)-wt(x.t)||(x.t.id<y.t.id?-1:x.t.id>y.t.id?1:x.j-y.j));
     let cand=['a','b'].filter(k=>cap(k,d)>0);if(!cand.length)cand=['a','b'];
-    for(const t of autos){let k;
+    for(const {t,j} of autos){let k;
       if(cand.length===1)k=cand[0];
       else{const sc=x=>load[x]+(cap(x,d)<1?2:0),sa=sc('a'),sb=sc('b');
-        if(sa!==sb)k=sa<sb?'a':'b';else if(day.a!==day.b)k=day.a<day.b?'a':'b';else k=(i+t.id.length)%2?'b':'a'}
-      res[d+'_'+t.id]=k;load[k]+=wt(t);day[k]+=wt(t)}
+        if(sa!==sb)k=sa<sb?'a':'b';else if(day.a!==day.b)k=day.a<day.b?'a':'b';else k=(i+t.id.length+j)%2?'b':'a'}
+      res[skey(d,t,j)]=k;load[k]+=wt(t);day[k]+=wt(t)}
   }
   return res;
 }
-function whoFor(t,d){const s=swaps[d+'_'+t.id];if(s&&s.who)return s.who;return baseWho(t,d)}
-function given(k,d){const m=monday(d),e=add(m,6);return Object.values(swaps).filter(s=>s.date>=m&&s.date<=e&&(s.from||other(s.who))===k).length}
+function whoFor(t,d,j=0){const s=swaps[skey(d,t,j)];if(s&&s.who)return s.who;return baseWho(t,d,j)}
+function given(k,d){const m=monday(d),e=add(m,6);return Object.values(swaps).filter(s=>s.date>=m&&s.date<=e&&s.by!=='p'&&(s.from||other(s.who))===k).length}
 function itemsOn(d){
-  const out=tasks.filter(t=>occurs(t,d)).map(t=>({t,d,key:d+'_'+t.id,who:whoFor(t,d)}));
-  if(d===today)tasks.filter(t=>t.rep==='eenmalig'&&t.from<today&&!done[t.from+'_'+t.id]).forEach(t=>out.push({t,d:t.from,key:t.from+'_'+t.id,who:whoFor(t,t.from),late:true}));
-  return out.sort((x,y)=>wt(y.t)-wt(x.t)||String(x.t.title).localeCompare(String(y.t.title),'nl'));
+  const tm=t=>Array.isArray(t.times)?t.times:[];
+  const out=[];
+  for(const t of tasks)if(occurs(t,d))for(let j=0;j<slots(t);j++)out.push({t,d,j,time:tm(t)[j]||'',key:skey(d,t,j),who:whoFor(t,d,j)});
+  if(d===today)for(const t of tasks)if(t.rep==='eenmalig'&&t.from<today)for(let j=0;j<slots(t);j++){const k=skey(t.from,t,j);if(!done[k])out.push({t,d:t.from,j,time:tm(t)[j]||'',key:k,who:whoFor(t,t.from,j),late:true})}
+  return out.sort((x,y)=>(x.time||'99')<(y.time||'99')?-1:(x.time||'99')>(y.time||'99')?1:wt(y.t)-wt(x.t)||String(x.t.title).localeCompare(String(y.t.title),'nl')||x.j-y.j);
 }
 function weekScore(d){
   const m=monday(d),r={a:{plan:0,done:0},b:{plan:0,done:0}};
@@ -295,7 +300,7 @@ function renderHead(){
   if(S.start&&S.end&&S.end>=S.start&&diff(S.start,S.end)<400){
     const N=diff(S.start,S.end)+1;let cells='';
     for(let i=0;i<N;i++){const d=add(S.start,i);let f=0;
-      if(d<=today){const it=tasks.filter(t=>occurs(t,d));f=it.length?it.filter(t=>done[d+'_'+t.id]).length/it.length:0}
+      if(d<=today){const it=itemsOn(d).filter(x=>!x.late);f=it.length?it.filter(x=>done[x.key]).length/it.length:0}
       cells+=`<div class="c${d===today?' today':''}" title="${esc(nice(d))}"><i style="height:${Math.round(f*100)}%"></i></div>`}
     const day=diff(S.start,today)+1;
     $('rib').innerHTML=`<div class="cells" aria-hidden="true">${cells}</div><div class="lab"><span>${esc(short(S.start))}</span><span>${day>=1&&day<=N?'Dag '+day+' van '+N:''}</span><span>${esc(short(S.end))}</span></div>`;
@@ -313,16 +318,19 @@ const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function rowHTML(i){
   const isDone=!!done[i.key],m=me(),sw=swaps[i.key];
   const bits=[i.late?'<span class="late">blijven liggen sinds '+esc(nice(i.d))+'</span>':'',
-    sw?'overgenomen van '+esc(nm(sw.from||other(sw.who))):i.t.who==='auto'?'automatisch':i.t.who==='beurt'?'om de beurt':'',
+    sw?(sw.by==='p'?'verschoven door '+esc(sw.byName||'papa of mama'):'overgenomen van '+esc(nm(sw.from||other(sw.who)))):i.t.who==='auto'?'automatisch':i.t.who==='beurt'?'om de beurt':'',
     '<span class="pips" aria-label="'+WL[wt(i.t)]+'">'+'●'.repeat(wt(i.t))+'</span>',i.t.note?esc(i.t.note):''].filter(Boolean).join(' · ');
   let acts='';
   if(canWrite&&!isDone&&i.who!=='samen'){
     const giver=i.who;
     if(sw&&(!m||m===(sw.from||other(sw.who))))acts+=`<button class="sw" data-undo="${esc(i.key)}" type="button">Terugnemen</button>`;
-    else if(!sw&&(!m||m===giver)){const left=MAXGEEF-given(giver,i.d);acts+=`<button class="sw" data-give="${esc(i.key)}" type="button"${left<=0?' disabled':''}>${left<=0?'Doorgeven op deze week':'Geef aan '+esc(nm(other(giver)))+' ('+left+')'}</button>`}
-    const mk=myKey();if(mk&&mk!==i.who&&i.d<=today){const pid=today+'_'+i.t.id+'_'+mk;acts+=`<button class="sw" data-poke="${esc(i.key)}" type="button"${pokes[pid]?' disabled':''}>${pokes[pid]?'Gepord':'Por '+esc(nm(i.who))}</button>`}
+    else if(!sw&&!m)acts+=`<button class="sw" data-give="${esc(i.key)}" type="button">Geef aan ${esc(nm(other(giver)))}</button>`;
+    else if(!sw&&m===giver){const left=MAXGEEF-given(giver,i.d);acts+=`<button class="sw" data-give="${esc(i.key)}" type="button"${left<=0?' disabled':''}>${left<=0?'Doorgeven op deze week':'Geef aan '+esc(nm(other(giver)))+' ('+left+')'}</button>`}
+    const mk=myKey();if(mk&&mk!==i.who&&i.d<=today){const pid=today+'_'+parseKey(i.key).sid+'_'+mk;acts+=`<button class="sw" data-poke="${esc(i.key)}" type="button"${pokes[pid]?' disabled':''}>${pokes[pid]?'Gepord':'Por '+esc(nm(i.who))}</button>`}
   }
-  return `<div class="row${isDone?' done':''}" style="--c:${col(i.who)}"><button class="chk" data-done="${esc(i.key)}" aria-pressed="${isDone}" aria-label="${esc(i.t.title)} ${isDone?'niet ':''}afvinken" type="button">${CHECK}</button><div class="txt"><div class="tt">${esc(i.t.title)}</div><div class="meta">${bits}</div></div>${acts?`<div class="ra">${acts}</div>`:''}</div>`;
+  if(canWrite)acts+=`<button class="sw ed" data-edit="${esc(i.t.id)}" aria-label="${esc(i.t.title)} aanpassen of wissen" type="button">Aanpassen</button>`;
+  const n=slots(i.t),nth=n>1?` <span class="meta">(${i.j+1}/${n})</span>`:'';
+  return `<div class="row${isDone?' done':''}" style="--c:${col(i.who)}"><button class="chk" data-done="${esc(i.key)}" aria-pressed="${isDone}" aria-label="${esc(i.t.title)} ${isDone?'niet ':''}afvinken" type="button">${CHECK}</button>${i.time?`<div class="tm">${esc(i.time)}</div>`:''}<div class="txt"><div class="tt">${esc(i.t.title)}${nth}</div><div class="meta">${bits}</div></div>${acts?`<div class="ra">${acts}</div>`:''}</div>`;
 }
 function renderDag(){
   const its=itemsOn(cur);const m=me();
@@ -342,7 +350,7 @@ function renderWeek(){
   let h=`<div class="daynav"><button class="nb" id="wprev" aria-label="Vorige week" type="button">‹</button><h2>Week van ${esc(short(mon))}</h2><button class="nb" id="wnext" aria-label="Volgende week" type="button">›</button></div><div class="wkg">`;
   for(let i=0;i<7;i++){const d=add(mon,i);const its=itemsOn(d).filter(x=>!x.late);
     const tg=['a','b'].filter(k=>level(k,d)!=='vrij').map(k=>`<span class="tag ${level(k,d)}">${esc(nm(k))} ${level(k,d)}</span> `).join('');
-    h+=`<button class="wd${d===today?' is-today':''}" data-day="${d}" type="button"><h4>${esc(nice(d))}</h4>${tg?`<div style="margin:-2px 0 6px">${tg}</div>`:''}${its.map(x=>`<div class="it${done[x.key]?' d':''}" style="--c:${col(x.who)}">${esc(x.t.title)} <span class="meta">${esc(nm(x.who))}</span></div>`).join('')||'<div class="meta">vrij</div>'}</button>`}
+    h+=`<button class="wd${d===today?' is-today':''}" data-day="${d}" type="button"><h4>${esc(nice(d))}</h4>${tg?`<div style="margin:-2px 0 6px">${tg}</div>`:''}${its.map(x=>`<div class="it${done[x.key]?' d':''}" style="--c:${col(x.who)}">${x.time?esc(x.time)+' ':''}${esc(x.t.title)} <span class="meta">${esc(nm(x.who))}</span></div>`).join('')||'<div class="meta">vrij</div>'}</button>`}
   h+='</div><div class="tally">'+['a','b'].map(k=>`<div style="--c:${col(k)}"><b>${esc(nm(k))}</b><br>${ws[k].plan} punten gepland, ${ws[k].done} gedaan · ${given(k,mon)} van ${MAXGEEF} keer doorgegeven</div>`).join('')+'</div>';
   $('v-week').innerHTML=h+'<p class="note">Tik op een dag om hem te openen. Samen-taken tellen voor allebei.</p>';
 }
@@ -419,6 +427,7 @@ function openTask(t){
   <div class="two"><label class="f"><span>Wie</span><select id="fw">${opt('auto','Automatisch (eerlijk)',t.who)}${opt('beurt','Om de beurt',t.who)}${opt('a',nm('a'),t.who)}${opt('b',nm('b'),t.who)}${opt('samen','Samen',t.who)}</select></label>
   <label class="f" id="fbw"><span>Begint bij</span><select id="fb">${opt('a',nm('a'),t.begin||'a')}${opt('b',nm('b'),t.begin||'a')}</select></label>
   <label class="f" id="fgw"><span>Zwaarte</span><select id="fg">${opt(1,'● Licht',wt(t))}${opt(2,'●● Gemiddeld',wt(t))}${opt(3,'●●● Zwaar',wt(t))}</select></label></div>
+  <div class="two"><label class="f"><span>Keer per dag</span><input id="fc" type="number" min="1" max="6" value="${slots(t)}"></label><div class="f"><span>Tijdstip (mag leeg)</span><div id="ftimes" class="who"></div></div></div>
   <label class="f"><span>Hoe vaak</span><select id="fr">${opt('eenmalig','Eén keer',t.rep)}${opt('dagelijks','Elke dag',t.rep)}${opt('dagen','Op vaste dagen',t.rep)}${opt('interval','Elke paar dagen',t.rep)}</select></label>
   <div class="f" id="fdw"><span>Welke dagen</span><div class="days">${[1,2,3,4,5,6,0].map(i=>`<label><input type="checkbox" value="${i}"${(t.days||[]).includes(i)?' checked':''}><span>${DOW[i]}</span></label>`).join('')}</div></div>
   <label class="f" id="few"><span>Om de hoeveel dagen</span><input id="fe" type="number" min="2" max="30" value="${esc(t.every||2)}"></label>
@@ -427,9 +436,16 @@ function openTask(t){
   <p class="note" id="fhint"></p>
   <p class="alert hide" id="dmsg" role="alert"></p>
   <div class="acts">${n?'':`<button class="btn warn" id="delT" data-id="${esc(t.id)}" type="button">Verwijderen</button>`}<span class="sp"></span><button class="btn ghost" data-close type="button">Annuleren</button><button class="btn" id="saveT" data-id="${n?'':esc(t.id)}" type="button">Opslaan</button></div>`);
+  $('dlg').dataset.times=JSON.stringify(Array.isArray(t.times)?t.times:[]);
   syncForm();
 }
+function syncTimes(){
+  const n=Math.max(1,Math.min(6,+$('fc').value||1));const cur=[...$('ftimes').querySelectorAll('input')].map(x=>x.value);
+  const base=cur.length?cur:JSON.parse($('dlg').dataset.times||'[]');
+  $('ftimes').innerHTML=Array.from({length:n},(_,j)=>`<input type="time" aria-label="Tijdstip ${j+1}" value="${esc(base[j]||'')}" style="width:auto;min-height:44px;border:2px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--card)">`).join('');
+}
 function syncForm(){
+  if($('fc')&&!$('ftimes').children.length)syncTimes();
   const r=$('fr').value,w=$('fw').value;$('fdw').classList.toggle('hide',r!=='dagen');$('few').classList.toggle('hide',r!=='interval');
   $('fuw').classList.toggle('hide',r==='eenmalig');$('ffl').textContent=r==='eenmalig'?'Op':'Vanaf';
   $('fbw').classList.toggle('hide',w!=='beurt');
@@ -441,19 +457,24 @@ async function w(fn){if(!db){msg('De gedeelde opslag is niet bereikbaar, wijzigi
   try{await fn();return true}catch(e){
     msg(e&&e.code==='quota_exceeded'?'De opslag is vol. Verwijder oude taken.':e&&(e.code==='permission-denied'||e.code==='invalid_argument')?'Dit account heeft geen schrijfrechten op het takenbord.':'Opslaan mislukte, probeer het nog eens.');return false}}
 const split=key=>{const i=key.indexOf('_');return[key.slice(0,i),key.slice(i+1)]};
+const parseKey=key=>{const [d,sid]=split(key);const [id,j]=sid.split('~');return {d,sid,id,j:+(j||0)}};
 async function toggleDone(key){
-  const [d,id]=split(key);const ref=db.collection('klaar').doc(key);
+  const {d,id}=parseKey(key);const ref=db.collection('klaar').doc(key);
   if(done[key]){delete done[key];render();await w(()=>ref.delete())}
   else{const rec={task:id,date:d,by:me()||'',at:new Date().toISOString()};done[key]=rec;render();await w(()=>ref.set(rec))}
 }
 async function give(key){
-  const [d,id]=split(key);const t=tasks.find(x=>x.id===id);if(!t||swaps[key])return;
-  const from=baseWho(t,d);if(from==='samen'||given(from,d)>=MAXGEEF)return;
-  const rec={who:other(from),from,task:id,date:d,at:new Date().toISOString()};swaps[key]=rec;render();
+  const {d,id,sid,j}=parseKey(key);const t=tasks.find(x=>x.id===id);if(!t||swaps[key])return;
+  const from=baseWho(t,d,j),par=myKey()==='p';if(from==='samen'||(!par&&given(from,d)>=MAXGEEF))return;
+  const rec={who:other(from),from,task:id,date:d,at:new Date().toISOString()};if(par){rec.by='p';rec.byName=myName}
+  swaps[key]=rec;render();
   if(!await w(()=>db.collection('ruil').doc(key).set(rec))){delete swaps[key];render();return}
-  const txt='heeft "'+t.title+'" ('+nice(d)+') aan jou doorgegeven.';
-  await w(()=>db.collection('porren').doc(today+'_'+id+'_give').set({kind:'give',to:other(from),from,text:txt,task:id,date:today,at:new Date().toISOString(),seen:false}));
-  push(other(from),'Taak doorgegeven',nm(from)+' '+txt);
+  const when=nice(d)+(t.times&&t.times[j]?' om '+t.times[j]:'');
+  const txt=par?'heeft "'+t.title+'" ('+when+') van '+nm(from)+' naar jou verschoven.':'heeft "'+t.title+'" ('+when+') aan jou doorgegeven.';
+  const pr={kind:'give',to:other(from),from:par?'p':from,fromName:par?myName:'',text:txt,task:id,date:today,at:new Date().toISOString(),seen:false};
+  await w(()=>db.collection('porren').doc(today+'_'+sid+'_give').set(pr));
+  push(other(from),'Taak doorgegeven',who2(pr)+' '+txt);
+  if(par)push(from,'Taak overgenomen',myName+' heeft "'+t.title+'" ('+when+') aan '+nm(other(from))+' gegeven.');
 }
 function openMessage(){
   openDlg(`<h2>Bericht sturen</h2><div class="f"><span>Aan</span><div class="who"><button class="btn ghost" data-to="a" aria-pressed="false" type="button">${esc(nm('a'))}</button><button class="btn ghost" data-to="b" aria-pressed="false" type="button">${esc(nm('b'))}</button><button class="btn ghost" data-to="ab" aria-pressed="true" type="button">Allebei</button></div></div>
@@ -482,9 +503,9 @@ async function gDel(id){groc=groc.filter(x=>x.id!==id);render();await w(()=>db.c
 async function gClear(){const ids=groc.filter(g=>g.done).map(g=>g.id);groc=groc.filter(g=>!g.done);render();for(const id of ids)if(!await w(()=>db.collection('boodschappen').doc(id).delete()))break}
 async function undo(key){delete swaps[key];render();await w(()=>db.collection('ruil').doc(key).delete())}
 async function poke(key){
-  const m=myKey();if(!m)return;const [d,id]=split(key);const t=tasks.find(x=>x.id===id);if(!t)return;
-  const to=whoFor(t,d);if(to==='samen'||to===m)return;
-  const pid=today+'_'+id+'_'+m;const rec={kind:'por',to,from:m,fromName:m==='p'?myName:'',text:'"'+t.title+'"'+(d<today?' (van '+nice(d)+')':'')+' moet nog gebeuren. Niet vergeten!',task:id,date:today,at:new Date().toISOString(),seen:false};
+  const m=myKey();if(!m)return;const {d,id,sid,j}=parseKey(key);const t=tasks.find(x=>x.id===id);if(!t)return;
+  const to=whoFor(t,d,j);if(to==='samen'||to===m)return;
+  const pid=today+'_'+sid+'_'+m;const rec={kind:'por',to,from:m,fromName:m==='p'?myName:'',text:'"'+t.title+'"'+(t.times&&t.times[j]?' (om '+t.times[j]+')':'')+(d<today?' (van '+nice(d)+')':'')+' moet nog gebeuren. Niet vergeten!',task:id,date:today,at:new Date().toISOString(),seen:false};
   pokes[pid]=rec;render();await w(()=>db.collection('porren').doc(pid).set(rec));
   push(rec.to,who2(rec)+' port je',rec.text);
 }
@@ -555,7 +576,8 @@ async function onClick(e){
     const title=$('ft').value.trim();if(!title){$('ft').focus();return}
     const rep=$('fr').value,days=[...$('dlg').querySelectorAll('.days input:checked')].map(x=>+x.value);
     if(rep==='dagen'&&!days.length){msg('Kies minstens één dag.');return}
-    const t={title,who:$('fw').value,begin:$('fb').value,weight:+$('fg').value||1,rep,days,every:Math.min(30,Math.max(2,+$('fe').value||2)),from:$('ff').value||today,until:rep==='eenmalig'?'':$('fu').value,note:$('fn').value.trim()};
+    const perDay=Math.max(1,Math.min(6,+$('fc').value||1)),times=[...$('ftimes').querySelectorAll('input')].map(x=>x.value).slice(0,perDay);
+    const t={title,who:$('fw').value,begin:$('fb').value,weight:+$('fg').value||1,perDay,times:times.some(Boolean)?times:[],rep,days,every:Math.min(30,Math.max(2,+$('fe').value||2)),from:$('ff').value||today,until:rep==='eenmalig'?'':$('fu').value,note:$('fn').value.trim()};
     const id=b.dataset.id;closeDlg();msg('');
     if(id){const old=tasks.find(x=>x.id===id)||{};const body={...old,...t,created:old.created||new Date().toISOString()};delete body.id;await w(()=>db.collection('taken').doc(id).set(body))}
     else await w(()=>db.collection('taken').add({...t,created:new Date().toISOString()}));return}
@@ -564,7 +586,8 @@ async function onClick(e){
     closeDlg();await w(()=>db.collection('taken').doc(b.dataset.id).delete());return}
 }
 $('gform').addEventListener('submit',async e=>{e.preventDefault();const v=$('gin').value.trim();if(!v)return;$('gin').value='';await gAdd(v);$('gin').focus()});
-document.addEventListener('change',e=>{if(e.target.id==='fr'||e.target.id==='fw')syncForm()});
+document.addEventListener('change',e=>{if(e.target.id==='fr'||e.target.id==='fw')syncForm();if(e.target.id==='fc')syncTimes()});
+document.addEventListener('input',e=>{if(e.target.id==='fc')syncTimes()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ov').dataset.open&&hasS)closeDlg();if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.edit)e.target.click()});
 $('ov').addEventListener('click',e=>{if(e.target.id==='ov'&&hasS)closeDlg()});
 

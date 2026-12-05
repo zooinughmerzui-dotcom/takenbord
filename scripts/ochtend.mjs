@@ -35,7 +35,7 @@ const rSnap = await fs.doc('huis/rooster').get();
 const R = { weekly: { a: {}, b: {} }, away: [], ...(rSnap.exists ? rSnap.data() : {}) };
 const ctx = { S, tasks, done, swaps, R, today, autoCache: {}, myId: null };
 vm.createContext(ctx);
-const P = vm.runInContext(planCode + '\n;({itemsOn, nice, nm, add, wt})', ctx);
+const P = vm.runInContext(planCode + '\n;({itemsOn, nice, nm, add, wt, slots})', ctx);
 
 if (S.end && today > P.add(S.end, 3)) { console.log('Vakantie voorbij; niets verstuurd.'); process.exit(0); }
 
@@ -52,7 +52,8 @@ for (const k of ['a', 'b']) {
   const pts = mine.reduce((s, i) => s + P.wt(i.t), 0);
   const lines = mine.map(i => {
     const extra = [i.late ? 'blijven liggen' : '', swaps[i.key] ? 'overgenomen' : '', i.who === 'samen' ? 'samen' : ''].filter(Boolean).join(', ');
-    return `• ${i.t.title}${extra ? ` (${extra})` : ''}`;
+    const n = P.slots(i.t);
+    return `• ${i.time ? i.time + ' ' : ''}${i.t.title}${n > 1 ? ` (${i.j + 1}/${n})` : ''}${extra ? ` (${extra})` : ''}`;
   });
   const missed = yItems.filter(i => (i.who === k || i.who === 'samen') && !done[i.key]).length;
   const myPokes = pokes.filter(p => p.to === k && p.date >= yesterday).map(p => `${p.fromName || (p.from === 'p' ? 'Papa of mama' : P.nm(p.from))}: ${p.text}`);
