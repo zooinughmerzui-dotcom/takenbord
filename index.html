@@ -260,7 +260,8 @@ function whoText(t){return t.who==='auto'?'automatisch verdeeld':t.who==='beurt'
 function renderHead(){
   $('title').textContent='Takenbord '+nm('a')+' & '+nm('b');
   let sub=nice(today);
-  if(S.end){const left=diff(today,S.end);sub+=left>0?' · nog '+left+(left===1?' dag':' dagen')+' tot papa en mama terug zijn':left===0?' · vandaag komen papa en mama terug':' · papa en mama zijn weer thuis'}
+  if(S.start&&today<S.start){const n=diff(today,S.start);sub+=' · over '+n+(n===1?' dag':' dagen')+' vertrekken papa en mama'}
+  else if(S.end){const left=diff(today,S.end);sub+=left>0?' · nog '+left+(left===1?' dag':' dagen')+' tot papa en mama terug zijn':left===0?' · vandaag komen papa en mama terug':' · papa en mama zijn weer thuis'}
   $('sub').textContent=sub;
   const its=itemsOn(today),ws=weekScore(today);
   $('meters').innerHTML=['a','b'].map(k=>{

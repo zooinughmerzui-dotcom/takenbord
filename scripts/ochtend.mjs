@@ -59,7 +59,7 @@ for (const k of ['a', 'b']) {
   const parts = [mine.length ? lines.join('\n') : 'Vandaag niets op je lijst.'];
   if (missed) parts.push(`Gisteren ${missed === 1 ? 'is 1 taak' : `zijn ${missed} taken`} niet afgevinkt.`);
   if (myPokes.length) parts.push(myPokes.join('\n'));
-  if (left !== null && left > 0) parts.push(`Nog ${left} ${left === 1 ? 'dag' : 'dagen'} tot papa en mama terug zijn.`);
+  if (left !== null && left > 0 && !(S.start && today < S.start)) parts.push(`Nog ${left} ${left === 1 ? 'dag' : 'dagen'} tot papa en mama terug zijn.`);
 
   const title = `Goedemorgen ${S.names[k]}: ${mine.length} ${mine.length === 1 ? 'taak' : 'taken'}${pts ? ` (${pts} punten)` : ''}`;
   const message = parts.join('\n\n');
