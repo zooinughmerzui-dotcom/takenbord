@@ -1,0 +1,15 @@
+rules_version = '2';
+// Only these two Google accounts can read or write anything.
+// De echte versie met jullie adressen staat alleen in Firebase console > Firestore Database > Rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function allowed() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ['ADRES_1@gmail.com', 'ADRES_2@gmail.com'];
+    }
+    match /{document=**} {
+      allow read, write: if allowed();
+    }
+  }
+}

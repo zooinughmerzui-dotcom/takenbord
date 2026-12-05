@@ -1,0 +1,9 @@
+{
+  "name": "takenbord-thuis",
+  "private": true,
+  "type": "module",
+  "description": "Gedeeld takenbord met ochtendmelding",
+  "dependencies": {
+    "firebase-admin": "14.5.0"
+  }
+}

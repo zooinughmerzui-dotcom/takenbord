@@ -1,0 +1,38 @@
+name: Ochtendmelding
+
+on:
+  schedule:
+    - cron: '7 6 * * *'   # 06:07 UTC = 07:07 in Nederland (wintertijd). GitHub kan een paar minuten later starten.
+  workflow_dispatch:       # handmatig starten via het tabblad Actions
+
+permissions:
+  contents: write          # alleen nodig voor het wekelijkse hartslagbestand
+
+jobs:
+  stuur:
+    runs-on: ubuntu-latest
+    env:
+      TZ: Europe/Amsterdam
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Stuur de taken van vandaag
+        run: node scripts/ochtend.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APP_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+      # GitHub zet geplande taken in openbare repositories na 60 dagen zonder activiteit uit.
+      # Elke maandag een klein commit voorkomt dat.
+      - name: Hartslag (maandag)
+        if: ${{ always() }}
+        run: |
+          if [ "$(date +%u)" = "1" ]; then
+            date -Iseconds > .github/hartslag.txt
+            git config user.name "takenbord-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/hartslag.txt
+            git commit -m "Hartslag $(date +%F)" && git push || true
+          fi

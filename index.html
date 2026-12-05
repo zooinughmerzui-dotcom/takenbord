@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Takenbord thuis</title>
+<meta name="theme-color" content="#e7e0d3">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<style>
+/* VOICE everyday: a shared house rota two brothers check every morning
+   IDEA the magnet whiteboard on the fridge: a sand header strip, names in their own colour, tick it off
+   PICTURE the holiday ribbon: one cell per day until the parents return, filled by how much got done, plus two meters
+   COLOUR warm off-white board, sand band, near-black ink; ochre for person 1, clay for person 2, taupe for together
+   TYPE Archivo 800 display + Archivo text
+   LAYOUT laptop: band with date+ribbon, then tabs and the day list; phone: band, tabs, one column */
+:root{color-scheme:light dark;--bg:light-dark(#f8f6f2,#161513);--ink:light-dark(#1d1b18,#efebe4);--mute:light-dark(#67615a,#a59e94);--band:light-dark(#e7e0d3,#25221e);--bandink:light-dark(#1d1b18,#efebe4);--line:light-dark(#e2dcd1,#33302b);--card:light-dark(#ffffff,#1f1d1a);--a:light-dark(#a8741f,#d9a755);--b:light-dark(#a9462f,#e08670);--s:light-dark(#7a6e62,#b3a899);--fill:light-dark(#4a453e,#cfc6b8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:default;opacity:.5}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.band{background:var(--band);color:var(--bandink);padding-block:22px 20px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+.top h1{font-size:clamp(32px,6vw,48px)}
+.sub{font-weight:600;margin-top:4px}
+.gear{border:2px solid currentColor;background:transparent;border-radius:999px;min-height:44px;padding:0 16px;font-weight:600}
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:18px}
+.meter{background:var(--card);color:var(--ink);border-radius:14px;padding:12px 14px}
+.meter b{font-size:20px}
+.meter .wk{font-size:13px;color:var(--mute);margin-top:6px}
+.meter .bar{height:12px;border-radius:6px;background:var(--line);margin-top:8px;overflow:hidden}
+.meter .bar i{display:block;height:100%;border-radius:6px;transition:width .4s}
+.rib{margin-top:16px}
+.rib .cells{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;height:34px}
+.rib .c{border-radius:4px;background:color-mix(in srgb,var(--fill) 14%,transparent);position:relative;overflow:hidden}
+.rib .c i{position:absolute;inset:auto 0 0 0;background:var(--fill)}
+.rib .c.today{outline:3px solid var(--fill);outline-offset:1px}
+.rib .lab{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-top:6px;gap:8px}
+</style>
+<header class="band">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1 id="title">Takenbord</h1>
+        <div class="sub" id="sub">Even laden…</div>
+      </div>
+      <button class="gear" id="openSet" type="button">Instellingen</button>
+    </div>
+    <div class="meters" id="meters"></div>
+    <div class="rib" id="rib"></div>
+  </div>
+</header>
+
+<style>
+.tabs{display:flex;gap:6px;flex-wrap:wrap;padding-block:16px 4px}
+.tabs button{border:0;background:var(--card);border-radius:999px;min-height:44px;padding:0 18px;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.tabs .add{margin-left:auto;background:var(--ink);color:var(--bg)}
+.note{font-size:14px;color:var(--mute);margin:8px 0}
+.alert{background:var(--card);border-left:4px solid var(--b);padding:10px 14px;border-radius:8px;margin:10px 0}
+.pokes{display:grid;gap:8px;margin-top:12px}
+.poke{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--card);border:2px solid var(--ink);border-radius:12px;padding:10px 14px}
+.poke p{margin:0;flex:1 1 220px}
+.poke b{font-weight:800}
+</style>
+<nav class="wrap tabs" role="tablist">
+  <button role="tab" id="t-dag" aria-selected="true" type="button">Dag</button>
+  <button role="tab" id="t-week" aria-selected="false" type="button">Week</button>
+  <button role="tab" id="t-boods" aria-selected="false" type="button">Boodschappen</button>
+  <button role="tab" id="t-alle" aria-selected="false" type="button">Alle taken</button>
+  <button class="add" id="newTask" type="button">+ Taak</button>
+</nav>
+<div class="wrap"><div class="pokes" id="pokes"></div><div id="msg"></div></div>
+
+<style>
+.daynav{display:flex;align-items:center;gap:8px;margin:10px 0 14px}
+.daynav h2{font-size:clamp(24px,4vw,32px);flex:1}
+.nb{border:2px solid var(--line);background:var(--card);border-radius:12px;min-width:44px;min-height:44px;font-weight:800}
+.grp{margin-bottom:22px}
+.grp h3{font-size:18px;display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.grp h3 small{font-size:13px;font-weight:600;color:var(--mute);letter-spacing:0}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.row{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--card);border-radius:12px;margin-bottom:6px;border-left:5px solid var(--c);flex-wrap:wrap}
+.row>.txt{flex:1 1 180px}
+.chk{width:44px;height:44px;flex:none;border-radius:12px;border:2.5px solid var(--c);background:var(--bg);display:grid;place-items:center}
+.chk svg{width:24px;height:24px;stroke:var(--card);stroke-width:3.5;fill:none;opacity:0}
+.row.done .chk{background:var(--c)}
+.row.done .chk svg{opacity:1}
+.row.done .tt{text-decoration:line-through;color:var(--mute)}
+.tt{font-weight:600}
+.meta{font-size:13px;color:var(--mute)}
+.late{color:var(--b);font-weight:600}
+.ra{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.sw{border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:10px;min-height:40px;padding:0 10px;font-size:14px;font-weight:600;white-space:nowrap}
+.pips{letter-spacing:1px;color:var(--mute);font-size:12px}
+.empty{padding:28px 20px;background:var(--card);border-radius:14px;text-align:center}
+.empty button,.btn{border:0;background:var(--ink);color:var(--bg);border-radius:12px;min-height:44px;padding:0 18px;font-weight:600;margin:6px}
+.btn.ghost{background:var(--card);color:var(--ink);border:2px solid var(--line)}
+.btn.warn{background:var(--b);color:#fff}
+</style>
+<main class="wrap" style="padding-bottom:48px">
+  <section id="v-dag"></section>
+  <section id="v-week" class="hide"></section>
+  <section id="v-boods" class="hide">
+    <form id="gform" class="gadd" autocomplete="off"><label class="sr" for="gin">Wat moet er gehaald worden?</label><input id="gin" maxlength="60" placeholder="Bijv. melk, 2 pakken"><button class="btn" type="submit" style="margin:0">Toevoegen</button></form>
+    <div id="glist"></div>
+  </section>
+  <section id="v-alle" class="hide"></section>
+</main>
+
+<style>
+.wkg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.wd{background:var(--card);border-radius:12px;padding:10px;min-height:120px;border:0;text-align:left;display:block;width:100%}
+.wd.is-today{outline:3px solid var(--ink)}
+.wd h4{margin:0 0 6px;font-size:15px}
+.wd .it{font-size:13px;line-height:1.3;margin:3px 0;padding-left:8px;border-left:3px solid var(--c)}
+.wd .it.d{color:var(--mute);text-decoration:line-through}
+.tally{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin-top:14px}
+.tally div{background:var(--card);border-radius:12px;padding:12px 14px;border-left:5px solid var(--c)}
+@media(max-width:760px){.wkg{grid-template-columns:minmax(0,1fr)}.wd{min-height:0}}
+.lst .row{cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.gadd{display:flex;gap:8px;margin:14px 0}
+.gadd input{flex:1;font-size:16px;min-height:44px;border:2px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--card)}
+.gi{display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--card);border-radius:12px;margin-bottom:6px}
+.gi .chk{--c:var(--s)}
+.gi.done .chk{background:var(--s)}
+.gi.done .chk svg{opacity:1}
+.gi.done .tt{text-decoration:line-through;color:var(--mute)}
+.gi .x{margin-left:auto;border:0;background:transparent;color:var(--mute);min-width:44px;min-height:44px;font-size:20px}
+</style>
+
+<style>
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px;z-index:9}
+.dlg{background:var(--bg);border-radius:18px;padding:20px;width:min(520px,100%);max-height:calc(100% - 32px);overflow:auto}
+.dlg h2{font-size:26px;margin-bottom:12px}
+.f{display:block;margin:12px 0}
+.f>span{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
+.f input,.f select,.f textarea{width:100%;font-size:16px;min-height:44px;border:2px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.days label{display:inline-flex;position:relative}
+.days input{position:absolute;opacity:0}
+.days span{min-width:44px;min-height:44px;display:grid;place-items:center;border-radius:10px;border:2px solid var(--line);font-weight:600}
+.days input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.days input:focus-visible+span{outline:3px solid var(--ink)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.acts .sp{flex:1}
+.who{display:flex;gap:8px;flex-wrap:wrap}
+.who .btn[aria-pressed=true]{outline:3px solid var(--ink)}
+</style>
+<div class="ov hide" id="ov" role="dialog" aria-modal="true"><div class="dlg" id="dlg"></div></div>
+<div class="ov" id="lock" style="background:var(--band)"><div class="dlg" style="text-align:center"><h2>Takenbord thuis</h2><p id="lmsg">Log in met je Google-account om jullie takenbord te openen.</p><button class="btn" id="login" type="button">Inloggen met Google</button><p class="note" id="lerr" role="status"></p></div></div>
+<script src="firebase-config.js"></script>
+
+<script>
+{
+/*PLAN*/
+const DOW=['zo','ma','di','wo','do','vr','za'];
+const DOWL=['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'];
+const MON=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
+const MAXGEEF=3;
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const add=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
+const diff=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
+const monday=s=>add(s,-((parse(s).getDay()+6)%7));
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const nice=s=>{const d=parse(s);return DOWL[d.getDay()]+' '+d.getDate()+' '+MON[d.getMonth()]};
+const short=s=>{const d=parse(s);return d.getDate()+' '+MON[d.getMonth()]};
+
+/*END*/
+let db=null,myId=null,canWrite=false,auth=null,AU=null;
+let S={names:{a:'Persoon 1',b:'Persoon 2'},emails:{},topics:{},start:'',end:''},hasS=false;
+let tasks=[],done={},swaps={},pokes={},groc=[];
+let today=ymd(new Date()),cur=today,view='dag',loaded=0,sLoaded=false,autoCache={};
+/*PLAN*/
+
+const other=k=>k==='a'?'b':'a';
+const nm=k=>k==='samen'?'Samen':(S.names?.[k]||(k==='a'?'Persoon 1':'Persoon 2'));
+const col=k=>k==='a'?'var(--a)':k==='b'?'var(--b)':'var(--s)';
+const me=()=>myId?(S.emails?.a===myId?'a':S.emails?.b===myId?'b':null):null;
+const wt=t=>Math.min(3,Math.max(1,+t.weight||1));
+const WL={1:'licht',2:'gemiddeld',3:'zwaar'};
+
+function occurs(t,d){
+  if(!t.from||d<t.from||(t.until&&d>t.until))return false;
+  if(t.rep==='eenmalig')return d===t.from;
+  if(t.rep==='dagelijks')return true;
+  if(t.rep==='dagen')return (t.days||[]).includes(parse(d).getDay());
+  if(t.rep==='interval')return diff(t.from,d)%Math.max(1,t.every||1)===0;
+  return false;
+}
+function occIndex(t,d){
+  if(t.rep==='dagelijks')return diff(t.from,d);
+  if(t.rep==='interval')return Math.floor(diff(t.from,d)/Math.max(1,t.every||1));
+  if(t.rep==='dagen'){let n=0;for(let x=t.from;x<d;x=add(x,1))if((t.days||[]).includes(parse(x).getDay()))n++;return n}
+  return 0;
+}
+/* who without swaps; 'auto' tasks are spread over the week by weight so both totals stay level */
+function baseWho(t,d){
+  if(t.who==='beurt'){const b=t.begin||'a';return occIndex(t,d)%2===0?b:other(b)}
+  if(t.who==='auto'){const m=monday(d);if(!autoCache[m])autoCache[m]=planWeek(m);return autoCache[m][d+'_'+t.id]||'a'}
+  return t.who;
+}
+function planWeek(m){
+  const res={},load={a:0,b:0};
+  const sorted=[...tasks].sort((x,y)=>x.id<y.id?-1:1);
+  for(let i=0;i<7;i++){const d=add(m,i);const day={a:0,b:0};
+    for(const t of sorted)if(t.who!=='auto'&&t.who!=='samen'&&occurs(t,d)){const k=baseWho(t,d);load[k]+=wt(t);day[k]+=wt(t)}
+    const autos=sorted.filter(t=>t.who==='auto'&&occurs(t,d)).sort((x,y)=>wt(y)-wt(x)||(x.id<y.id?-1:1));
+    for(const t of autos){let k;
+      if(load.a!==load.b)k=load.a<load.b?'a':'b';else if(day.a!==day.b)k=day.a<day.b?'a':'b';else k=(i+t.id.length)%2?'b':'a';
+      res[d+'_'+t.id]=k;load[k]+=wt(t);day[k]+=wt(t)}
+  }
+  return res;
+}
+function whoFor(t,d){const s=swaps[d+'_'+t.id];if(s&&s.who)return s.who;return baseWho(t,d)}
+function given(k,d){const m=monday(d),e=add(m,6);return Object.values(swaps).filter(s=>s.date>=m&&s.date<=e&&(s.from||other(s.who))===k).length}
+function itemsOn(d){
+  const out=tasks.filter(t=>occurs(t,d)).map(t=>({t,d,key:d+'_'+t.id,who:whoFor(t,d)}));
+  if(d===today)tasks.filter(t=>t.rep==='eenmalig'&&t.from<today&&!done[t.from+'_'+t.id]).forEach(t=>out.push({t,d:t.from,key:t.from+'_'+t.id,who:whoFor(t,t.from),late:true}));
+  return out.sort((x,y)=>wt(y.t)-wt(x.t)||String(x.t.title).localeCompare(String(y.t.title),'nl'));
+}
+function weekScore(d){
+  const m=monday(d),r={a:{plan:0,done:0},b:{plan:0,done:0}};
+  for(let i=0;i<7;i++){const x=add(m,i);for(const it of itemsOn(x)){if(it.late)continue;const ks=it.who==='samen'?['a','b']:[it.who];
+    for(const k of ks){r[k].plan+=wt(it.t);if(done[it.key])r[k].done+=wt(it.t)}}}
+  return r;
+}
+function repText(t){
+  if(t.rep==='eenmalig')return 'eenmalig, '+nice(t.from);
+  if(t.rep==='dagelijks')return 'elke dag';
+  if(t.rep==='dagen')return 'elke '+[1,2,3,4,5,6,0].filter(i=>(t.days||[]).includes(i)).map(i=>DOW[i]).join(', ');
+  return 'elke '+(t.every||1)+' dagen';
+}
+function whoText(t){return t.who==='auto'?'automatisch verdeeld':t.who==='beurt'?'om de beurt, begint bij '+nm(t.begin||'a'):nm(t.who)}
+
+/*END*/
+/* header */
+function renderHead(){
+  $('title').textContent='Takenbord '+nm('a')+' & '+nm('b');
+  let sub=nice(today);
+  if(S.end){const left=diff(today,S.end);sub+=left>0?' · nog '+left+(left===1?' dag':' dagen')+' tot papa en mama terug zijn':left===0?' · vandaag komen papa en mama terug':' · papa en mama zijn weer thuis'}
+  $('sub').textContent=sub;
+  const its=itemsOn(today),ws=weekScore(today);
+  $('meters').innerHTML=['a','b'].map(k=>{
+    const mine=its.filter(i=>i.who===k||i.who==='samen'),n=mine.filter(i=>done[i.key]).length;
+    const pct=mine.length?Math.round(n/mine.length*100):0;
+    return `<div class="meter"><b style="color:${col(k)}">${esc(nm(k))}${me()===k?' (jij)':''}</b> · ${n} van ${mine.length} klaar vandaag<div class="bar"><i style="width:${pct}%;background:${col(k)}"></i></div><div class="wk">Deze week ${ws[k].done} van ${ws[k].plan} punten · ${MAXGEEF-given(k,today)} keer doorgeven over</div></div>`;
+  }).join('');
+  if(S.start&&S.end&&S.end>=S.start&&diff(S.start,S.end)<400){
+    const N=diff(S.start,S.end)+1;let cells='';
+    for(let i=0;i<N;i++){const d=add(S.start,i);let f=0;
+      if(d<=today){const it=tasks.filter(t=>occurs(t,d));f=it.length?it.filter(t=>done[d+'_'+t.id]).length/it.length:0}
+      cells+=`<div class="c${d===today?' today':''}" title="${esc(nice(d))}"><i style="height:${Math.round(f*100)}%"></i></div>`}
+    const day=diff(S.start,today)+1;
+    $('rib').innerHTML=`<div class="cells" aria-hidden="true">${cells}</div><div class="lab"><span>${esc(short(S.start))}</span><span>${day>=1&&day<=N?'Dag '+day+' van '+N:''}</span><span>${esc(short(S.end))}</span></div>`;
+  }else $('rib').innerHTML='';
+}
+function renderPokes(){
+  const m=me();
+  const mine=m?Object.entries(pokes).filter(([,p])=>p.to===m&&!p.seen).sort((x,y)=>String(y[1].at).localeCompare(String(x[1].at))):[];
+  const head={por:' port je',give:'',reply:''};
+  $('pokes').innerHTML=mine.map(([id,p])=>{const k=p.kind||'por';
+    return `<div class="poke"><p><b>${esc(nm(p.from))}${head[k]??''}</b>: ${esc(p.text)}</p>${k==='por'?`<button class="btn" data-ack="${esc(id)}" type="button">Oké, ik ga</button>`:`<button class="btn ghost" data-seen="${esc(id)}" type="button">Gezien</button>`}</div>`}).join('');
+}
+
+const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function rowHTML(i){
+  const isDone=!!done[i.key],m=me(),sw=swaps[i.key];
+  const bits=[i.late?'<span class="late">blijven liggen sinds '+esc(nice(i.d))+'</span>':'',
+    sw?'overgenomen van '+esc(nm(sw.from||other(sw.who))):i.t.who==='auto'?'automatisch':i.t.who==='beurt'?'om de beurt':'',
+    '<span class="pips" aria-label="'+WL[wt(i.t)]+'">'+'●'.repeat(wt(i.t))+'</span>',i.t.note?esc(i.t.note):''].filter(Boolean).join(' · ');
+  let acts='';
+  if(canWrite&&!isDone&&i.who!=='samen'){
+    const giver=i.who;
+    if(sw&&(!m||m===(sw.from||other(sw.who))))acts+=`<button class="sw" data-undo="${esc(i.key)}" type="button">Terugnemen</button>`;
+    else if(!sw&&(!m||m===giver)){const left=MAXGEEF-given(giver,i.d);acts+=`<button class="sw" data-give="${esc(i.key)}" type="button"${left<=0?' disabled':''}>${left<=0?'Doorgeven op deze week':'Geef aan '+esc(nm(other(giver)))+' ('+left+')'}</button>`}
+    if(m&&m!==i.who&&i.d<=today){const pid=today+'_'+i.t.id+'_'+m;acts+=`<button class="sw" data-poke="${esc(i.key)}" type="button"${pokes[pid]?' disabled':''}>${pokes[pid]?'Gepord':'Por '+esc(nm(i.who))}</button>`}
+  }
+  return `<div class="row${isDone?' done':''}" style="--c:${col(i.who)}"><button class="chk" data-done="${esc(i.key)}" aria-pressed="${isDone}" aria-label="${esc(i.t.title)} ${isDone?'niet ':''}afvinken" type="button">${CHECK}</button><div class="txt"><div class="tt">${esc(i.t.title)}</div><div class="meta">${bits}</div></div>${acts?`<div class="ra">${acts}</div>`:''}</div>`;
+}
+function renderDag(){
+  const its=itemsOn(cur);const m=me();
+  const order=m?[m,other(m),'samen']:['a','b','samen'];
+  let h=`<div class="daynav"><button class="nb" id="prev" aria-label="Vorige dag" type="button">‹</button><h2>${cur===today?'Vandaag, ':cur===add(today,1)?'Morgen, ':''}${esc(nice(cur))}</h2>${cur!==today?'<button class="nb" id="goto" type="button" style="padding:0 12px">Vandaag</button>':''}<button class="nb" id="next" aria-label="Volgende dag" type="button">›</button></div>`;
+  if(!tasks.length){h+=`<div class="empty"><h3>Nog geen taken</h3><p>Voeg je eigen taken toe, of begin met een lijst huishoudtaken die je daarna aanpast.</p>${canWrite?'<button id="preset" type="button">Standaardtaken toevoegen</button><button id="first" type="button">Eigen taak</button>':''}</div>`}
+  else if(!its.length)h+='<div class="empty">Niets gepland op deze dag. Geniet ervan.</div>';
+  else order.forEach(k=>{const g=its.filter(i=>i.who===k);if(!g.length)return;
+    const pts=g.reduce((s,i)=>s+wt(i.t),0);
+    h+=`<div class="grp"><h3><span class="dot" style="background:${col(k)}"></span>${esc(k===m?'Jouw taken':nm(k))}<small>${pts} ${pts===1?'punt':'punten'}</small></h3>${g.map(rowHTML).join('')}</div>`});
+  if(tasks.length)h+='<p class="note">Punten: ● licht, ●● gemiddeld, ●●● zwaar. Automatische taken worden per week zo verdeeld dat jullie punten gelijk blijven. Je kunt per week '+MAXGEEF+' keer een taak doorgeven.</p>';
+  $('v-dag').innerHTML=h;
+}
+function renderWeek(){
+  const mon=monday(cur),ws=weekScore(cur);
+  let h=`<div class="daynav"><button class="nb" id="wprev" aria-label="Vorige week" type="button">‹</button><h2>Week van ${esc(short(mon))}</h2><button class="nb" id="wnext" aria-label="Volgende week" type="button">›</button></div><div class="wkg">`;
+  for(let i=0;i<7;i++){const d=add(mon,i);const its=itemsOn(d).filter(x=>!x.late);
+    h+=`<button class="wd${d===today?' is-today':''}" data-day="${d}" type="button"><h4>${esc(nice(d))}</h4>${its.map(x=>`<div class="it${done[x.key]?' d':''}" style="--c:${col(x.who)}">${esc(x.t.title)} <span class="meta">${esc(nm(x.who))}</span></div>`).join('')||'<div class="meta">vrij</div>'}</button>`}
+  h+='</div><div class="tally">'+['a','b'].map(k=>`<div style="--c:${col(k)}"><b>${esc(nm(k))}</b><br>${ws[k].plan} punten gepland, ${ws[k].done} gedaan · ${given(k,mon)} van ${MAXGEEF} keer doorgegeven</div>`).join('')+'</div>';
+  $('v-week').innerHTML=h+'<p class="note">Tik op een dag om hem te openen. Samen-taken tellen voor allebei.</p>';
+}
+function renderAlle(){
+  if(!tasks.length){$('v-alle').innerHTML='<div class="empty">Nog geen taken. Gebruik "+ Taak".</div>';return}
+  const L=[...tasks].sort((x,y)=>String(x.title).localeCompare(String(y.title),'nl'));
+  $('v-alle').innerHTML='<p class="note">Tik op een taak om hem aan te passen of te verwijderen.</p><div class="lst">'+L.map(t=>`<div class="row" data-edit="${esc(t.id)}" tabindex="0" style="--c:${col(t.who==='a'||t.who==='b'?t.who:'samen')}"><div class="txt"><div class="tt">${esc(t.title)}</div><div class="meta">${esc(whoText(t))} · ${esc(repText(t))} · ${WL[wt(t)]}${t.until?' · tot '+esc(nice(t.until)):''}</div></div></div>`).join('')+'</div>';
+}
+function renderBoods(){
+  const open=groc.filter(g=>!g.done),got=groc.filter(g=>g.done);
+  const item=g=>`<div class="gi${g.done?' done':''}"><button class="chk" data-gtog="${esc(g.id)}" aria-pressed="${!!g.done}" aria-label="${esc(g.text)} ${g.done?'terugzetten':'afstrepen'}" type="button">${CHECK}</button><div><div class="tt">${esc(g.text)}</div><div class="meta">${esc(g.by?'gezet door '+nm(g.by):'')}</div></div>${canWrite?`<button class="x" data-gdel="${esc(g.id)}" aria-label="${esc(g.text)} verwijderen" type="button">×</button>`:''}</div>`;
+  $('glist').innerHTML=(open.length?open.map(item).join(''):'<div class="empty">De lijst is leeg. Zet hierboven neer wat er op moet.</div>')+
+    (got.length?`<h3 style="font-size:18px;margin:22px 0 8px">In het mandje (${got.length})</h3>${got.map(item).join('')}${canWrite?'<button class="btn ghost" id="gclear" type="button" style="margin:8px 0">Afgestreepte opruimen</button>':''}`:'');
+  $('gform').classList.toggle('hide',!canWrite);
+}
+function render(){
+  today=ymd(new Date());autoCache={};renderHead();renderPokes();
+  for(const v of['dag','week','boods','alle']){$('v-'+v).classList.toggle('hide',view!==v);$('t-'+v).setAttribute('aria-selected',view===v)}
+  const nOpen=groc.filter(g=>!g.done).length;$('t-boods').textContent='Boodschappen'+(nOpen?' ('+nOpen+')':'');
+  if(view==='dag')renderDag();else if(view==='week')renderWeek();else if(view==='boods')renderBoods();else renderAlle();
+  if(!hasS&&sLoaded&&!$('ov').dataset.open&&myId)openSettings();
+}
+function msg(t){$('msg').innerHTML=t?`<div class="alert">${esc(t)}</div>`:''}
+
+/* dialogs */
+function openDlg(html){$('dlg').innerHTML=html;$('ov').classList.remove('hide');$('ov').dataset.open='1';const f=$('dlg').querySelector('input,select,button');f&&f.focus()}
+function closeDlg(){$('ov').classList.add('hide');delete $('ov').dataset.open}
+function openSettings(){
+  const m=me(),first=!hasS,em=S.emails||{};
+  const ea=first?(myId||''):(em.a||''),eb=em.b||'';
+  const topic=m&&S.topics?S.topics[m]:'';
+  openDlg(`<h2>${first?'Takenbord instellen':'Instellingen'}</h2><p class="note">Geldt voor jullie allebei. Alleen deze twee Google-accounts kunnen het takenbord openen.</p>
+  <div class="two"><label class="f"><span>Naam 1</span><input id="sa" value="${esc(S.names.a)}" maxlength="20"></label><label class="f"><span>Google-adres 1</span><input id="ea" type="email" value="${esc(ea)}"></label></div>
+  <div class="two"><label class="f"><span>Naam 2</span><input id="sb" value="${esc(S.names.b)}" maxlength="20"></label><label class="f"><span>Google-adres 2</span><input id="eb" type="email" value="${esc(eb)}"></label></div>
+  <div class="two"><label class="f"><span>Ouders vertrekken</span><input id="ss" type="date" value="${esc(S.start)}"></label><label class="f"><span>Ouders terug</span><input id="se" type="date" value="${esc(S.end)}"></label></div>
+  ${topic?`<div class="f"><span>Meldingen op je telefoon</span><p class="note" style="margin-top:0">Installeer de app ntfy, tik op + en abonneer je op dit kanaal (server ntfy.sh). Houd de naam geheim.</p><div class="who"><code style="padding:10px;background:var(--card);border-radius:8px;overflow-wrap:anywhere">${esc(topic)}</code><button class="btn ghost" id="copyT" type="button">Kopieer</button><button class="btn ghost" id="testT" type="button">Testmelding</button></div></div>`:''}
+  <p class="note">Ingelogd als ${esc(myId||'')}.</p>
+  <div class="acts">${first?'':'<button class="btn ghost" id="logout" type="button">Uitloggen</button>'}<span class="sp"></span>${first?'':'<button class="btn ghost" data-close type="button">Annuleren</button>'}<button class="btn" id="saveS" type="button">Opslaan</button></div>`);
+}
+function openTask(t){
+  const n=!t;t=t||{title:'',who:'auto',begin:me()||'a',rep:'dagelijks',days:[],every:2,weight:1,from:cur<today?today:cur,until:'',note:''};
+  const opt=(v,l,c)=>`<option value="${v}"${String(c)===String(v)?' selected':''}>${esc(l)}</option>`;
+  openDlg(`<h2>${n?'Nieuwe taak':'Taak aanpassen'}</h2>
+  <label class="f"><span>Wat moet er gebeuren?</span><input id="ft" value="${esc(t.title)}" maxlength="60" placeholder="Bijv. vaatwasser uitruimen"></label>
+  <div class="two"><label class="f"><span>Wie</span><select id="fw">${opt('auto','Automatisch (eerlijk)',t.who)}${opt('beurt','Om de beurt',t.who)}${opt('a',nm('a'),t.who)}${opt('b',nm('b'),t.who)}${opt('samen','Samen',t.who)}</select></label>
+  <label class="f" id="fbw"><span>Begint bij</span><select id="fb">${opt('a',nm('a'),t.begin||'a')}${opt('b',nm('b'),t.begin||'a')}</select></label>
+  <label class="f" id="fgw"><span>Zwaarte</span><select id="fg">${opt(1,'● Licht',wt(t))}${opt(2,'●● Gemiddeld',wt(t))}${opt(3,'●●● Zwaar',wt(t))}</select></label></div>
+  <label class="f"><span>Hoe vaak</span><select id="fr">${opt('eenmalig','Eén keer',t.rep)}${opt('dagelijks','Elke dag',t.rep)}${opt('dagen','Op vaste dagen',t.rep)}${opt('interval','Elke paar dagen',t.rep)}</select></label>
+  <div class="f" id="fdw"><span>Welke dagen</span><div class="days">${[1,2,3,4,5,6,0].map(i=>`<label><input type="checkbox" value="${i}"${(t.days||[]).includes(i)?' checked':''}><span>${DOW[i]}</span></label>`).join('')}</div></div>
+  <label class="f" id="few"><span>Om de hoeveel dagen</span><input id="fe" type="number" min="2" max="30" value="${esc(t.every||2)}"></label>
+  <div class="two"><label class="f"><span id="ffl">Vanaf</span><input id="ff" type="date" value="${esc(t.from)}"></label><label class="f" id="fuw"><span>Tot (mag leeg)</span><input id="fu" type="date" value="${esc(t.until||'')}"></label></div>
+  <label class="f"><span>Notitie (mag leeg)</span><input id="fn" value="${esc(t.note||'')}" maxlength="120"></label>
+  <p class="note" id="fhint"></p>
+  <div class="acts">${n?'':`<button class="btn warn" id="delT" data-id="${esc(t.id)}" type="button">Verwijderen</button>`}<span class="sp"></span><button class="btn ghost" data-close type="button">Annuleren</button><button class="btn" id="saveT" data-id="${n?'':esc(t.id)}" type="button">Opslaan</button></div>`);
+  syncForm();
+}
+function syncForm(){
+  const r=$('fr').value,w=$('fw').value;$('fdw').classList.toggle('hide',r!=='dagen');$('few').classList.toggle('hide',r!=='interval');
+  $('fuw').classList.toggle('hide',r==='eenmalig');$('ffl').textContent=r==='eenmalig'?'Op':'Vanaf';
+  $('fbw').classList.toggle('hide',w!=='beurt');
+  $('fhint').textContent=w==='auto'?'De app kiest per keer wie het doet, zodat jullie weekpunten gelijk blijven. Zwaardere taken tellen zwaarder.':w==='beurt'?'Wisselt elke keer, ongeacht hoe druk de week is.':'';
+}
+
+/* writes */
+async function w(fn){if(!db){msg('De gedeelde opslag is niet bereikbaar, wijzigingen worden niet bewaard.');return false}
+  try{await fn();return true}catch(e){
+    msg(e&&e.code==='quota_exceeded'?'De opslag is vol. Verwijder oude taken.':e&&(e.code==='permission-denied'||e.code==='invalid_argument')?'Dit account heeft geen schrijfrechten op het takenbord.':'Opslaan mislukte, probeer het nog eens.');return false}}
+const split=key=>{const i=key.indexOf('_');return[key.slice(0,i),key.slice(i+1)]};
+async function toggleDone(key){
+  const [d,id]=split(key);const ref=db.collection('klaar').doc(key);
+  if(done[key]){delete done[key];render();await w(()=>ref.delete())}
+  else{const rec={task:id,date:d,by:me()||'',at:new Date().toISOString()};done[key]=rec;render();await w(()=>ref.set(rec))}
+}
+async function give(key){
+  const [d,id]=split(key);const t=tasks.find(x=>x.id===id);if(!t||swaps[key])return;
+  const from=baseWho(t,d);if(from==='samen'||given(from,d)>=MAXGEEF)return;
+  const rec={who:other(from),from,task:id,date:d,at:new Date().toISOString()};swaps[key]=rec;render();
+  if(!await w(()=>db.collection('ruil').doc(key).set(rec))){delete swaps[key];render();return}
+  const txt='heeft "'+t.title+'" ('+nice(d)+') aan jou doorgegeven.';
+  await w(()=>db.collection('porren').doc(today+'_'+id+'_give').set({kind:'give',to:other(from),from,text:txt,task:id,date:today,at:new Date().toISOString(),seen:false}));
+  push(other(from),'Taak doorgegeven',nm(from)+' '+txt);
+}
+async function ack(id){
+  const p=pokes[id];if(!p)return;const t=tasks.find(x=>x.id===p.task);
+  pokes[id]={...p,seen:true};render();
+  await w(()=>db.collection('porren').doc(id).update({seen:true}));
+  const rid=id+'_ok';const rec={kind:'reply',to:p.from,from:p.to,text:'gaat "'+(t?t.title:'de taak')+'" nu doen.',task:p.task||'',date:today,at:new Date().toISOString(),seen:false};
+  pokes[rid]=rec;render();await w(()=>db.collection('porren').doc(rid).set(rec));
+  push(p.from,nm(p.to)+' gaat ervoor',nm(p.to)+' '+rec.text);
+}
+async function gAdd(text){if(!db)return;await w(()=>db.collection('boodschappen').add({text,by:me()||'',done:false,at:new Date().toISOString()}))}
+async function gTog(id){const g=groc.find(x=>x.id===id);if(!g)return;const v=!g.done;g.done=v;render();await w(()=>db.collection('boodschappen').doc(id).update({done:v,doneAt:v?new Date().toISOString():''}))}
+async function gDel(id){groc=groc.filter(x=>x.id!==id);render();await w(()=>db.collection('boodschappen').doc(id).delete())}
+async function gClear(){const ids=groc.filter(g=>g.done).map(g=>g.id);groc=groc.filter(g=>!g.done);render();for(const id of ids)if(!await w(()=>db.collection('boodschappen').doc(id).delete()))break}
+async function undo(key){delete swaps[key];render();await w(()=>db.collection('ruil').doc(key).delete())}
+async function poke(key){
+  const m=me();if(!m)return;const [d,id]=split(key);const t=tasks.find(x=>x.id===id);if(!t)return;
+  const pid=today+'_'+id+'_'+m;const rec={kind:'por',to:other(m),from:m,text:'"'+t.title+'"'+(d<today?' (van '+nice(d)+')':'')+' moet nog gebeuren. Niet vergeten!',task:id,date:today,at:new Date().toISOString(),seen:false};
+  pokes[pid]=rec;render();await w(()=>db.collection('porren').doc(pid).set(rec));
+  push(rec.to,nm(m)+' port je',rec.text);
+}
+async function seen(id){const p=pokes[id];if(!p)return;pokes[id]={...p,seen:true};render();await w(()=>db.collection('porren').doc(id).update({seen:true}))}
+const PRESET=[
+ {title:'Vaatwasser in- en uitruimen',who:'beurt',begin:'b',rep:'dagelijks',weight:1},
+ {title:'Koken',who:'beurt',begin:'a',rep:'dagelijks',weight:2,note:'Wie niet kookt, ruimt de vaatwasser'},
+ {title:'Post en brievenbus checken',who:'auto',rep:'dagelijks',weight:1},
+ {title:'Afval buiten zetten',who:'auto',rep:'dagen',days:[2],weight:1,note:'Pas de dag aan op jullie ophaaldag'},
+ {title:'Boodschappen doen',who:'samen',rep:'dagen',days:[3,6],weight:2},
+ {title:'Was draaien en ophangen',who:'auto',rep:'dagen',days:[1,4],weight:2},
+ {title:'Stofzuigen beneden',who:'auto',rep:'dagen',days:[6],weight:2},
+ {title:'Badkamer en wc schoonmaken',who:'auto',rep:'dagen',days:[0],weight:3},
+ {title:'Planten water geven',who:'auto',rep:'interval',every:3,weight:1},
+ {title:'Beddengoed verschonen',who:'samen',rep:'interval',every:14,weight:2}
+];
+async function addPreset(){for(const p of PRESET){const t={days:[],every:2,until:'',note:'',begin:'a',...p,from:today,created:new Date().toISOString()};if(!await w(()=>db.collection('taken').add(t)))break}}
+
+/* events */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button,[data-edit]');if(!b||b.disabled)return;
+  if(b.id&&b.id.startsWith('t-')){view=b.id.slice(2);render();return}
+  if(b.id==='newTask'||b.id==='first'){if(canWrite)openTask();return}
+  if(b.id==='openSet'){openSettings();return}
+  if(b.id==='prev'){cur=add(cur,-1);render();return}
+  if(b.id==='next'){cur=add(cur,1);render();return}
+  if(b.id==='goto'){cur=today;render();return}
+  if(b.id==='wprev'){cur=add(cur,-7);render();return}
+  if(b.id==='wnext'){cur=add(cur,7);render();return}
+  if(b.id==='preset'){b.disabled=true;await addPreset();return}
+  if(b.dataset.day){cur=b.dataset.day;view='dag';render();scrollTo({top:0});return}
+  if(b.dataset.done){if(canWrite)toggleDone(b.dataset.done);return}
+  if(b.dataset.give){give(b.dataset.give);return}
+  if(b.dataset.undo){undo(b.dataset.undo);return}
+  if(b.dataset.poke){poke(b.dataset.poke);return}
+  if(b.dataset.seen){seen(b.dataset.seen);return}
+  if(b.dataset.ack){ack(b.dataset.ack);return}
+  if(b.dataset.gtog){if(canWrite)gTog(b.dataset.gtog);return}
+  if(b.dataset.gdel){gDel(b.dataset.gdel);return}
+  if(b.id==='gclear'){gClear();return}
+  if(b.dataset.edit){const t=tasks.find(x=>x.id===b.dataset.edit);if(t&&canWrite)openTask(t);return}
+  if(b.dataset.close!==undefined){closeDlg();return}
+  if(b.id==='saveS'){
+    const s=JSON.parse(JSON.stringify(S));s.names={a:$('sa').value.trim()||'Persoon 1',b:$('sb').value.trim()||'Persoon 2'};s.start=$('ss').value;s.end=$('se').value;
+    s.emails={a:$('ea').value.trim().toLowerCase(),b:$('eb').value.trim().toLowerCase()};
+    if(!s.emails.a||!s.emails.b){msg('Vul beide Google-adressen in.');return}
+    if(s.start&&s.end&&s.end<s.start){msg('De terugkomstdatum ligt vóór de vertrekdatum.');return}
+    s.topics=s.topics||{};for(const k of['a','b'])if(!s.topics[k])s.topics[k]='takenbord-'+k+'-'+rnd();
+    delete s.ids;S=s;hasS=true;closeDlg();msg('');render();await w(()=>db.doc('huis/instellingen').set(s));return}
+  if(b.id==='copyT'){try{await navigator.clipboard.writeText(S.topics[me()]);b.textContent='Gekopieerd'}catch(e){b.textContent='Selecteer en kopieer'}return}
+  if(b.id==='testT'){await push(me(),'Testmelding','Meldingen van het takenbord komen binnen.');b.textContent='Verstuurd';return}
+  if(b.id==='logout'){closeDlg();await AU.signOut(auth);return}
+  if(b.id==='login'){try{await AU.signInWithPopup(auth,new AU.GoogleAuthProvider())}catch(e){$('lerr').textContent=e&&e.code==='auth/popup-blocked'?'De browser blokkeerde het inlogvenster. Sta pop-ups toe en probeer opnieuw.':e&&e.code==='auth/popup-closed-by-user'?'':'Inloggen lukte niet ('+(e&&e.code||'onbekend')+').'}return}
+  if(b.id==='saveT'){
+    const title=$('ft').value.trim();if(!title){$('ft').focus();return}
+    const rep=$('fr').value,days=[...$('dlg').querySelectorAll('.days input:checked')].map(x=>+x.value);
+    if(rep==='dagen'&&!days.length){msg('Kies minstens één dag.');return}
+    const t={title,who:$('fw').value,begin:$('fb').value,weight:+$('fg').value||1,rep,days,every:Math.min(30,Math.max(2,+$('fe').value||2)),from:$('ff').value||today,until:rep==='eenmalig'?'':$('fu').value,note:$('fn').value.trim()};
+    const id=b.dataset.id;closeDlg();msg('');
+    if(id){const old=tasks.find(x=>x.id===id)||{};const body={...old,...t,created:old.created||new Date().toISOString()};delete body.id;await w(()=>db.collection('taken').doc(id).set(body))}
+    else await w(()=>db.collection('taken').add({...t,created:new Date().toISOString()}));return}
+  if(b.id==='delT'){
+    if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Zeker weten?';return}
+    closeDlg();await w(()=>db.collection('taken').doc(b.dataset.id).delete());return}
+});
+$('gform').addEventListener('submit',async e=>{e.preventDefault();const v=$('gin').value.trim();if(!v)return;$('gin').value='';await gAdd(v);$('gin').focus()});
+document.addEventListener('change',e=>{if(e.target.id==='fr'||e.target.id==='fw')syncForm()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ov').dataset.open&&hasS)closeDlg();if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.edit)e.target.click()});
+$('ov').addEventListener('click',e=>{if(e.target.id==='ov'&&hasS)closeDlg()});
+
+/* push via ntfy: each person has a secret topic, stored in the protected settings */
+const rnd=()=>{const a=new Uint8Array(9);crypto.getRandomValues(a);return [...a].map(x=>x.toString(36).padStart(2,'0')).join('').slice(0,14)};
+async function push(to,title,message){
+  const topic=S.topics&&S.topics[to];if(!topic)return;
+  try{await fetch('https://ntfy.sh/',{method:'POST',body:JSON.stringify({topic,title,message,click:location.origin+location.pathname,tags:['house']})})}catch(e){}
+}
+
+/* Firestore behind the same small interface the page already uses */
+function makeDb(F,fs){
+  const wrapD=x=>({id:x.id,exists:x.exists(),data:()=>x.data(),metadata:x.metadata});
+  const wrapQ=x=>({docs:x.docs.map(wrapD),size:x.size,empty:x.empty,metadata:x.metadata});
+  const er=f=>e=>f&&f({code:e&&e.code==='permission-denied'?'denied':(e&&e.code)||'unavailable',message:e&&e.message});
+  const dref=r=>({id:r.id,path:r.path,get:async()=>wrapD(await F.getDoc(r)),set:d=>F.setDoc(r,d),update:d=>F.updateDoc(r,d),delete:()=>F.deleteDoc(r),onSnapshot:(n,e)=>F.onSnapshot(r,x=>n(wrapD(x)),er(e))});
+  const q=(base,c)=>({where:(f,o,v)=>q(base,[...c,F.where(f,o,v)]),orderBy:(f,d)=>q(base,[...c,F.orderBy(f,d||'asc')]),limit:n=>q(base,[...c,F.limit(n)]),
+    get:async()=>wrapQ(await F.getDocs(F.query(base,...c))),onSnapshot:(n,e)=>F.onSnapshot(F.query(base,...c),x=>n(wrapQ(x)),er(e))});
+  const cref=c=>({...q(c,[]),path:c.path,doc:id=>dref(id?F.doc(c,id):F.doc(c)),add:async d=>dref(await F.addDoc(c,d))});
+  return {doc:p=>dref(F.doc(fs,p)),collection:p=>cref(F.collection(fs,p))};
+}
+let subs=[];
+function start(){
+  subs.forEach(u=>u());subs=[];loaded=0;sLoaded=false;
+  const timer=setTimeout(()=>{if(loaded<6)msg('De gegevens zijn nog niet bereikbaar. Controleer je verbinding.')},10000);
+  const ok=snap=>{if(!snap.metadata.fromCache)loaded++;if(loaded>=6){clearTimeout(timer);if(/bereikbaar/.test($('msg').textContent))msg('')}};
+  const fail=e=>{clearTimeout(timer);if(e&&e.code==='denied'){canWrite=false;$('newTask').classList.add('hide');$('lock').classList.remove('hide');$('lmsg').textContent='Het account '+myId+' heeft geen toegang tot dit takenbord. Log in met een van jullie twee Google-accounts.';$('login').textContent='Ander account';AU.signOut(auth)}else msg('De verbinding met het takenbord is weggevallen. Herlaad de pagina later.')};
+  const since=add(today,-120);
+  subs.push(db.doc('huis/instellingen').onSnapshot(s=>{if(s.exists){const d=s.data();S={...S,...d};S.names={a:'Persoon 1',b:'Persoon 2',...(d.names||{})};hasS=true}if(!s.metadata.fromCache)sLoaded=true;ok(s);render()},fail));
+  subs.push(db.collection('taken').onSnapshot(s=>{tasks=s.docs.map(d=>({...d.data(),id:d.id}));ok(s);render()},fail));
+  subs.push(db.collection('klaar').where('date','>=',since).onSnapshot(s=>{done={};s.docs.forEach(d=>done[d.id]=d.data());ok(s);render()},fail));
+  subs.push(db.collection('ruil').where('date','>=',since).onSnapshot(s=>{swaps={};s.docs.forEach(d=>swaps[d.id]=d.data());ok(s);render()},fail));
+  subs.push(db.collection('porren').where('date','>=',add(today,-7)).onSnapshot(s=>{pokes={};s.docs.forEach(d=>pokes[d.id]=d.data());ok(s);render()},fail));
+  subs.push(db.collection('boodschappen').orderBy('at').onSnapshot(s=>{groc=s.docs.map(d=>({...d.data(),id:d.id}));ok(s);render()},fail));
+}
+render();
+(async()=>{
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey){$('lmsg').textContent='Firebase is nog niet ingesteld: vul firebase-config.js in.';$('login').classList.add('hide');return}
+  const B='https://www.gstatic.com/firebasejs/13.3.0/';
+  let A,F;
+  try{[A,F,AU]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js'),import(B+'firebase-auth.js')])}
+  catch(e){$('lmsg').textContent='Kan de app niet laden. Controleer je internetverbinding.';return}
+  const app=A.initializeApp(cfg);
+  let fs;try{fs=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch(e){fs=F.getFirestore(app)}
+  auth=AU.getAuth(app);db=makeDb(F,fs);
+  AU.onAuthStateChanged(auth,u=>{
+    if(!u){myId=null;canWrite=false;subs.forEach(x=>x());subs=[];$('lock').classList.remove('hide');$('login').classList.remove('hide');return}
+    myId=(u.email||'').toLowerCase();canWrite=true;$('newTask').classList.remove('hide');$('lock').classList.add('hide');start();
+  });
+})();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+setInterval(()=>{const t=ymd(new Date());if(t!==today){if(cur===today)cur=t;render()}},60000);
+}
+</script>
+</body>
+</html>
