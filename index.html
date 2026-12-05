@@ -84,6 +84,7 @@ button:disabled{cursor:default;opacity:.5}
   <button role="tab" id="t-dag" aria-selected="true" type="button">Dag</button>
   <button role="tab" id="t-week" aria-selected="false" type="button">Week</button>
   <button role="tab" id="t-boods" aria-selected="false" type="button">Boodschappen</button>
+  <button role="tab" id="t-rooster" aria-selected="false" type="button">Rooster</button>
   <button role="tab" id="t-alle" aria-selected="false" type="button">Alle taken</button>
   <span class="tact"><button class="add hide" id="sendMsg" type="button" style="background:var(--card);color:var(--ink)">Bericht sturen</button><button class="add" id="newTask" type="button">+ Taak</button></span>
 </nav>
@@ -122,6 +123,7 @@ button:disabled{cursor:default;opacity:.5}
     <form id="gform" class="gadd" autocomplete="off"><label class="sr" for="gin">Wat moet er gehaald worden?</label><input id="gin" maxlength="60" placeholder="Bijv. melk, 2 pakken"><button class="btn" type="submit" style="margin:0">Toevoegen</button></form>
     <div id="glist"></div>
   </section>
+  <section id="v-rooster" class="hide"></section>
   <section id="v-alle" class="hide"></section>
 </main>
 
@@ -136,6 +138,16 @@ button:disabled{cursor:default;opacity:.5}
 .tally div{background:var(--card);border-radius:12px;padding:12px 14px;border-left:5px solid var(--c)}
 @media(max-width:760px){.wkg{grid-template-columns:minmax(0,1fr)}.wd{min-height:0}}
 .lst .row{cursor:pointer}
+.rt{width:100%;border-collapse:collapse;margin:8px 0 18px;max-width:560px}
+.rt th,.rt td{padding:5px 6px;text-align:left}
+.rt th{font-size:14px}
+.lv{width:100%;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--card);font-weight:600}
+.lv.beperkt{background:color-mix(in srgb,var(--a) 22%,var(--card));border-color:var(--a)}
+.lv.druk{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--line);color:var(--ink);letter-spacing:0}
+.tag.druk{background:var(--ink);color:var(--bg)}
+.exf{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;align-items:end;max-width:760px}
+.exf .f{margin:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .gadd{display:flex;gap:8px;margin:14px 0}
 .gadd input{flex:1;font-size:16px;min-height:44px;border:2px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--card)}
@@ -191,7 +203,7 @@ const short=s=>{const d=parse(s);return d.getDate()+' '+MON[d.getMonth()]};
 /*END*/
 let db=null,myId=null,myName='',canWrite=false,auth=null,AU=null;
 let S={names:{a:'Persoon 1',b:'Persoon 2'},emails:{},topics:{},start:'',end:''},hasS=false;
-let tasks=[],done={},swaps={},pokes={},groc=[];
+let tasks=[],done={},swaps={},pokes={},groc=[],R={weekly:{a:{},b:{}},away:[]};
 let today=ymd(new Date()),cur=today,view='dag',loaded=0,sLoaded=false,autoCache={};
 /*PLAN*/
 
@@ -217,8 +229,16 @@ function occIndex(t,d){
   return 0;
 }
 /* who without swaps; 'auto' tasks are spread over the week by weight so both totals stay level */
+/* availability: weekly pattern per person plus dated exceptions; druk = no auto tasks, beperkt = only if needed */
+const CAP={vrij:1,beperkt:.5,druk:0};
+function level(k,d){
+  const ex=(R.away||[]).filter(x=>(x.who===k||x.who==='ab')&&d>=x.from&&d<=(x.until||x.from));
+  if(ex.length)return ex[ex.length-1].level||'druk';
+  return (R.weekly&&R.weekly[k]&&R.weekly[k][parse(d).getDay()])||'vrij';
+}
+const cap=(k,d)=>CAP[level(k,d)]??1;
 function baseWho(t,d){
-  if(t.who==='beurt'){const b=t.begin||'a';return occIndex(t,d)%2===0?b:other(b)}
+  if(t.who==='beurt'){const b=t.begin||'a';let k=occIndex(t,d)%2===0?b:other(b);if(cap(k,d)===0&&cap(other(k),d)>0)k=other(k);return k}
   if(t.who==='auto'){const m=monday(d);if(!autoCache[m])autoCache[m]=planWeek(m);return autoCache[m][d+'_'+t.id]||'a'}
   return t.who;
 }
@@ -228,8 +248,11 @@ function planWeek(m){
   for(let i=0;i<7;i++){const d=add(m,i);const day={a:0,b:0};
     for(const t of sorted)if(t.who!=='auto'&&t.who!=='samen'&&occurs(t,d)){const k=baseWho(t,d);load[k]+=wt(t);day[k]+=wt(t)}
     const autos=sorted.filter(t=>t.who==='auto'&&occurs(t,d)).sort((x,y)=>wt(y)-wt(x)||(x.id<y.id?-1:1));
+    let cand=['a','b'].filter(k=>cap(k,d)>0);if(!cand.length)cand=['a','b'];
     for(const t of autos){let k;
-      if(load.a!==load.b)k=load.a<load.b?'a':'b';else if(day.a!==day.b)k=day.a<day.b?'a':'b';else k=(i+t.id.length)%2?'b':'a';
+      if(cand.length===1)k=cand[0];
+      else{const sc=x=>load[x]+(cap(x,d)<1?2:0),sa=sc('a'),sb=sc('b');
+        if(sa!==sb)k=sa<sb?'a':'b';else if(day.a!==day.b)k=day.a<day.b?'a':'b';else k=(i+t.id.length)%2?'b':'a'}
       res[d+'_'+t.id]=k;load[k]+=wt(t);day[k]+=wt(t)}
   }
   return res;
@@ -309,7 +332,8 @@ function renderDag(){
   else if(!its.length)h+='<div class="empty">Niets gepland op deze dag. Geniet ervan.</div>';
   else order.forEach(k=>{const g=its.filter(i=>i.who===k);if(!g.length)return;
     const pts=g.reduce((s,i)=>s+wt(i.t),0);
-    h+=`<div class="grp"><h3><span class="dot" style="background:${col(k)}"></span>${esc(k===m?'Jouw taken':nm(k))}<small>${pts} ${pts===1?'punt':'punten'}</small></h3>${g.map(rowHTML).join('')}</div>`});
+    const lv=k==='samen'?'vrij':level(k,cur);
+    h+=`<div class="grp"><h3><span class="dot" style="background:${col(k)}"></span>${esc(k===m?'Jouw taken':nm(k))}<small>${pts} ${pts===1?'punt':'punten'}</small>${lv!=='vrij'?`<span class="tag ${lv}">${lv}</span>`:''}</h3>${g.map(rowHTML).join('')}</div>`});
   if(tasks.length)h+='<p class="note">Punten: ● licht, ●● gemiddeld, ●●● zwaar. Automatische taken worden per week zo verdeeld dat jullie punten gelijk blijven. Je kunt per week '+MAXGEEF+' keer een taak doorgeven.</p>';
   $('v-dag').innerHTML=h;
 }
@@ -317,10 +341,26 @@ function renderWeek(){
   const mon=monday(cur),ws=weekScore(cur);
   let h=`<div class="daynav"><button class="nb" id="wprev" aria-label="Vorige week" type="button">‹</button><h2>Week van ${esc(short(mon))}</h2><button class="nb" id="wnext" aria-label="Volgende week" type="button">›</button></div><div class="wkg">`;
   for(let i=0;i<7;i++){const d=add(mon,i);const its=itemsOn(d).filter(x=>!x.late);
-    h+=`<button class="wd${d===today?' is-today':''}" data-day="${d}" type="button"><h4>${esc(nice(d))}</h4>${its.map(x=>`<div class="it${done[x.key]?' d':''}" style="--c:${col(x.who)}">${esc(x.t.title)} <span class="meta">${esc(nm(x.who))}</span></div>`).join('')||'<div class="meta">vrij</div>'}</button>`}
+    const tg=['a','b'].filter(k=>level(k,d)!=='vrij').map(k=>`<span class="tag ${level(k,d)}">${esc(nm(k))} ${level(k,d)}</span> `).join('');
+    h+=`<button class="wd${d===today?' is-today':''}" data-day="${d}" type="button"><h4>${esc(nice(d))}</h4>${tg?`<div style="margin:-2px 0 6px">${tg}</div>`:''}${its.map(x=>`<div class="it${done[x.key]?' d':''}" style="--c:${col(x.who)}">${esc(x.t.title)} <span class="meta">${esc(nm(x.who))}</span></div>`).join('')||'<div class="meta">vrij</div>'}</button>`}
   h+='</div><div class="tally">'+['a','b'].map(k=>`<div style="--c:${col(k)}"><b>${esc(nm(k))}</b><br>${ws[k].plan} punten gepland, ${ws[k].done} gedaan · ${given(k,mon)} van ${MAXGEEF} keer doorgegeven</div>`).join('')+'</div>';
   $('v-week').innerHTML=h+'<p class="note">Tik op een dag om hem te openen. Samen-taken tellen voor allebei.</p>';
 }
+function renderRooster(){
+  const days=[1,2,3,4,5,6,0],lv=(k,i)=>(R.weekly&&R.weekly[k]&&R.weekly[k][i])||'vrij';
+  let h=`<h2 style="font-size:24px;margin:14px 0 4px">Vast weekrooster</h2><p class="note">Tik op een vakje om te wisselen tussen vrij, beperkt en druk. Automatische taken gaan naar wie tijd heeft, zonder dat de weekpunten scheef gaan lopen. Is iemand druk op de dag van een om-de-beurt-taak, dan neemt de ander hem over.</p>
+  <table class="rt"><thead><tr><th></th><th style="color:${col('a')}">${esc(nm('a'))}</th><th style="color:${col('b')}">${esc(nm('b'))}</th></tr></thead><tbody>`+
+  days.map(i=>`<tr><th>${DOWL[i]}</th>${['a','b'].map(k=>`<td><button class="lv ${lv(k,i)}" data-lvl="${k}|${i}" type="button"${canWrite?'':' disabled'}>${lv(k,i)}</button></td>`).join('')}</tr>`).join('')+`</tbody></table>`;
+  const ex=[...(R.away||[])].map((x,ix)=>({...x,ix})).filter(x=>(x.until||x.from)>=add(today,-1)).sort((x,y)=>x.from<y.from?-1:1);
+  h+=`<h2 style="font-size:24px;margin:8px 0 4px">Uitzonderingen</h2><p class="note">Een weekend weg, een tentamenweek of juist een dag extra vrij. Dit gaat vóór het vaste rooster.</p>`;
+  h+=ex.length?ex.map(x=>`<div class="gi"><div><div class="tt">${esc(x.who==='ab'?'Allebei':nm(x.who))}: ${esc(short(x.from))}${x.until&&x.until!==x.from?' t/m '+esc(short(x.until)):''} <span class="tag ${esc(x.level)}">${esc(x.level)}</span></div>${x.note?`<div class="meta">${esc(x.note)}</div>`:''}</div>${canWrite?`<button class="x" data-exdel="${x.ix}" aria-label="Uitzondering verwijderen" type="button">×</button>`:''}</div>`).join(''):'<div class="empty" style="margin-bottom:10px">Nog geen uitzonderingen.</div>';
+  if(canWrite)h+=`<div class="exf" style="margin-top:14px"><label class="f"><span>Wie</span><select id="xw"><option value="a">${esc(nm('a'))}</option><option value="b">${esc(nm('b'))}</option><option value="ab">Allebei</option></select></label>
+    <label class="f"><span>Van</span><input id="xf" type="date" value="${today}"></label><label class="f"><span>Tot en met</span><input id="xu" type="date" value="${today}"></label>
+    <label class="f"><span>Hoe</span><select id="xl"><option value="druk">druk of weg</option><option value="beperkt">beperkt</option><option value="vrij">vrij</option></select></label>
+    <label class="f"><span>Notitie</span><input id="xn" maxlength="60" placeholder="Bijv. voetbalkamp"></label><button class="btn" id="xadd" type="button" style="margin:0">Toevoegen</button></div>`;
+  $('v-rooster').innerHTML=h;
+}
+async function saveR(){autoCache={};render();await w(()=>db.doc('huis/rooster').set(JSON.parse(JSON.stringify(R))))}
 function renderAlle(){
   if(!tasks.length){$('v-alle').innerHTML='<div class="empty">Nog geen taken. Gebruik "+ Taak".</div>';return}
   const L=[...tasks].sort((x,y)=>String(x.title).localeCompare(String(y.title),'nl'));
@@ -335,9 +375,9 @@ function renderBoods(){
 }
 function render(){
   today=ymd(new Date());autoCache={};renderHead();renderPokes();
-  for(const v of['dag','week','boods','alle']){$('v-'+v).classList.toggle('hide',view!==v);$('t-'+v).setAttribute('aria-selected',view===v)}
+  for(const v of['dag','week','boods','rooster','alle']){$('v-'+v).classList.toggle('hide',view!==v);$('t-'+v).setAttribute('aria-selected',view===v)}
   const nOpen=groc.filter(g=>!g.done).length;$('t-boods').textContent='Boodschappen'+(nOpen?' ('+nOpen+')':'');
-  if(view==='dag')renderDag();else if(view==='week')renderWeek();else if(view==='boods')renderBoods();else renderAlle();
+  if(view==='dag')renderDag();else if(view==='week')renderWeek();else if(view==='boods')renderBoods();else if(view==='rooster')renderRooster();else renderAlle();
   if(!hasS&&sLoaded&&!$('ov').dataset.open&&myId&&canWrite)openSettings();
 }
 function isParent(){return !!myId&&!me()&&(S.parents||[]).includes(myId)}
@@ -483,6 +523,10 @@ async function onClick(e){
   if(b.dataset.poke){poke(b.dataset.poke);return}
   if(b.dataset.seen){seen(b.dataset.seen);return}
   if(b.dataset.ack){ack(b.dataset.ack);return}
+  if(b.dataset.lvl){if(!canWrite)return;const[k,i]=b.dataset.lvl.split('|');const order=['vrij','beperkt','druk'];R.weekly=R.weekly||{};R.weekly[k]={...(R.weekly[k]||{})};const c=R.weekly[k][i]||'vrij';R.weekly[k][i]=order[(order.indexOf(c)+1)%3];await saveR();return}
+  if(b.dataset.exdel!==undefined){if(!canWrite)return;R.away=(R.away||[]).filter((x,ix)=>ix!==+b.dataset.exdel);await saveR();return}
+  if(b.id==='xadd'){const f=$('xf').value,u=$('xu').value||f;if(!f){msg('Kies een begindatum.');return}if(u<f){msg('De einddatum ligt vóór de begindatum.');return}
+    R.away=[...(R.away||[]),{who:$('xw').value,from:f,until:u,level:$('xl').value,note:$('xn').value.trim()}];msg('');await saveR();return}
   if(b.id==='sendMsg'){openMessage();return}
   if(b.id==='sendM'){await sendMessage();return}
   if(b.dataset.to){$('dlg').dataset.to=b.dataset.to;$('dlg').querySelectorAll('[data-to]').forEach(x=>x.setAttribute('aria-pressed',x===b));return}
@@ -545,8 +589,8 @@ function makeDb(F,fs){
 let subs=[];
 function start(){
   subs.forEach(u=>u());subs=[];loaded=0;sLoaded=false;
-  const timer=setTimeout(()=>{if(loaded<6)msg('De gegevens zijn nog niet bereikbaar. Controleer je verbinding.')},10000);
-  const ok=snap=>{if(!snap.metadata.fromCache)loaded++;if(loaded>=6){clearTimeout(timer);if(/bereikbaar/.test($('msg').textContent))msg('')}};
+  const timer=setTimeout(()=>{if(loaded<7)msg('De gegevens zijn nog niet bereikbaar. Controleer je verbinding.')},10000);
+  const ok=snap=>{if(!snap.metadata.fromCache)loaded++;if(loaded>=7){clearTimeout(timer);if(/bereikbaar/.test($('msg').textContent))msg('')}};
   const fail=e=>{clearTimeout(timer);if(e&&e.code==='denied'){canWrite=false;$('newTask').classList.add('hide');$('lock').classList.remove('hide');$('lmsg').textContent='Het account '+myId+' heeft geen toegang tot dit takenbord. Log in met een van jullie twee Google-accounts.';$('login').textContent='Ander account';AU.signOut(auth)}else msg('De verbinding met het takenbord is weggevallen. Herlaad de pagina later.')};
   const since=add(today,-120);
   subs.push(db.doc('huis/instellingen').onSnapshot(s=>{if(s.exists){const d=s.data();S={...S,...d};S.names={a:'Persoon 1',b:'Persoon 2',...(d.names||{})};hasS=true}if(!s.metadata.fromCache)sLoaded=true;applyRole();ok(s);render()},fail));
@@ -554,6 +598,7 @@ function start(){
   subs.push(db.collection('klaar').where('date','>=',since).onSnapshot(s=>{done={};s.docs.forEach(d=>done[d.id]=d.data());ok(s);render()},fail));
   subs.push(db.collection('ruil').where('date','>=',since).onSnapshot(s=>{swaps={};s.docs.forEach(d=>swaps[d.id]=d.data());ok(s);render()},fail));
   subs.push(db.collection('porren').where('date','>=',add(today,-7)).onSnapshot(s=>{pokes={};s.docs.forEach(d=>pokes[d.id]=d.data());ok(s);render()},fail));
+  subs.push(db.doc('huis/rooster').onSnapshot(s=>{R=s.exists?{weekly:{a:{},b:{}},away:[],...s.data()}:{weekly:{a:{},b:{}},away:[]};autoCache={};ok(s);render()},fail));
   subs.push(db.collection('boodschappen').orderBy('at').onSnapshot(s=>{groc=s.docs.map(d=>({...d.data(),id:d.id}));ok(s);render()},fail));
 }
 render();

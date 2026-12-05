@@ -31,7 +31,9 @@ const done = Object.fromEntries((await all('klaar')).map(d => [d.id, d]));
 const swaps = Object.fromEntries((await all('ruil')).map(d => [d.id, d]));
 const pokes = (await all('porren')).filter(p => !p.seen);
 
-const ctx = { S, tasks, done, swaps, today, autoCache: {}, myId: null };
+const rSnap = await fs.doc('huis/rooster').get();
+const R = { weekly: { a: {}, b: {} }, away: [], ...(rSnap.exists ? rSnap.data() : {}) };
+const ctx = { S, tasks, done, swaps, R, today, autoCache: {}, myId: null };
 vm.createContext(ctx);
 const P = vm.runInContext(planCode + '\n;({itemsOn, nice, nm, add, wt})', ctx);
 
