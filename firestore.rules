@@ -1,24 +1,17 @@
 rules_version = '2';
-// Twee broers mogen lezen en schrijven; meekijkers (in huis/instellingen.viewers) mogen alleen lezen.
+// Broers en ouders (huis/instellingen.parents) mogen alles; meekijkers (huis/instellingen.viewers) alleen lezen.
 // De echte versie met de adressen van de broers staat alleen in Firebase console > Firestore Database > Rules.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function email() {
-      return request.auth.token.email.lower();
-    }
-    function signedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
-    }
-    function writer() {
-      return signedIn() && email() in ['ADRES_1@gmail.com', 'ADRES_2@gmail.com'];
-    }
-    function viewer() {
-      return signedIn()
-        && email() in get(/databases/$(database)/documents/huis/instellingen).data.get('viewers', []);
-    }
+    function email() { return request.auth.token.email.lower(); }
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function settings() { return get(/databases/$(database)/documents/huis/instellingen).data; }
+    function brother() { return signedIn() && email() in ['ADRES_1@gmail.com', 'ADRES_2@gmail.com']; }
+    function parent() { return signedIn() && email() in settings().get('parents', []); }
+    function viewer() { return signedIn() && email() in settings().get('viewers', []); }
     match /{document=**} {
-      allow read: if writer() || viewer();
-      allow write: if writer();
+      allow read: if brother() || parent() || viewer();
+      allow write: if brother() || parent();
     }
   }
 }

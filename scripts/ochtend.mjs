@@ -53,7 +53,7 @@ for (const k of ['a', 'b']) {
     return `• ${i.t.title}${extra ? ` (${extra})` : ''}`;
   });
   const missed = yItems.filter(i => (i.who === k || i.who === 'samen') && !done[i.key]).length;
-  const myPokes = pokes.filter(p => p.to === k && p.date >= yesterday).map(p => `${P.nm(p.from)}: ${p.text}`);
+  const myPokes = pokes.filter(p => p.to === k && p.date >= yesterday).map(p => `${p.fromName || (p.from === 'p' ? 'Papa of mama' : P.nm(p.from))}: ${p.text}`);
   const left = S.end ? Math.round((new Date(S.end + 'T12:00') - new Date(today + 'T12:00')) / 864e5) : null;
 
   const parts = [mine.length ? lines.join('\n') : 'Vandaag niets op je lijst.'];

@@ -71,7 +71,8 @@ button:disabled{cursor:default;opacity:.5}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;padding-block:16px 4px}
 .tabs button{border:0;background:var(--card);border-radius:999px;min-height:44px;padding:0 18px;font-weight:600}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
-.tabs .add{margin-left:auto;background:var(--ink);color:var(--bg)}
+.tabs .add{background:var(--ink);color:var(--bg)}
+.tact{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 .note{font-size:14px;color:var(--mute);margin:8px 0}
 .alert{background:var(--card);border-left:4px solid var(--b);padding:10px 14px;border-radius:8px;margin:10px 0}
 .pokes{display:grid;gap:8px;margin-top:12px}
@@ -84,7 +85,7 @@ button:disabled{cursor:default;opacity:.5}
   <button role="tab" id="t-week" aria-selected="false" type="button">Week</button>
   <button role="tab" id="t-boods" aria-selected="false" type="button">Boodschappen</button>
   <button role="tab" id="t-alle" aria-selected="false" type="button">Alle taken</button>
-  <button class="add" id="newTask" type="button">+ Taak</button>
+  <span class="tact"><button class="add hide" id="sendMsg" type="button" style="background:var(--card);color:var(--ink)">Bericht sturen</button><button class="add" id="newTask" type="button">+ Taak</button></span>
 </nav>
 <div class="wrap"><div class="alert hide" id="role" style="border-left-color:var(--s)"></div><div class="pokes" id="pokes"></div><div id="msg"></div></div>
 
@@ -188,7 +189,7 @@ const nice=s=>{const d=parse(s);return DOWL[d.getDay()]+' '+d.getDate()+' '+MON[
 const short=s=>{const d=parse(s);return d.getDate()+' '+MON[d.getMonth()]};
 
 /*END*/
-let db=null,myId=null,canWrite=false,auth=null,AU=null;
+let db=null,myId=null,myName='',canWrite=false,auth=null,AU=null;
 let S={names:{a:'Persoon 1',b:'Persoon 2'},emails:{},topics:{},start:'',end:''},hasS=false;
 let tasks=[],done={},swaps={},pokes={},groc=[];
 let today=ymd(new Date()),cur=today,view='dag',loaded=0,sLoaded=false,autoCache={};
@@ -277,11 +278,11 @@ function renderHead(){
   }else $('rib').innerHTML='';
 }
 function renderPokes(){
-  const m=me();
+  const m=myKey();
   const mine=m?Object.entries(pokes).filter(([,p])=>p.to===m&&!p.seen).sort((x,y)=>String(y[1].at).localeCompare(String(x[1].at))):[];
-  const head={por:' port je',give:'',reply:''};
+  const head={por:' port je',give:'',reply:'',bericht:''};
   $('pokes').innerHTML=mine.map(([id,p])=>{const k=p.kind||'por';
-    return `<div class="poke"><p><b>${esc(nm(p.from))}${head[k]??''}</b>: ${esc(p.text)}</p>${k==='por'?`<button class="btn" data-ack="${esc(id)}" type="button">Oké, ik ga</button>`:`<button class="btn ghost" data-seen="${esc(id)}" type="button">Gezien</button>`}</div>`}).join('');
+    return `<div class="poke"><p><b>${esc(who2(p))}${head[k]??''}</b>: ${esc(p.text)}</p>${k==='por'?`<button class="btn" data-ack="${esc(id)}" type="button">Oké, ik ga</button>`:`<button class="btn ghost" data-seen="${esc(id)}" type="button">Gezien</button>`}</div>`}).join('');
 }
 
 const CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -295,7 +296,7 @@ function rowHTML(i){
     const giver=i.who;
     if(sw&&(!m||m===(sw.from||other(sw.who))))acts+=`<button class="sw" data-undo="${esc(i.key)}" type="button">Terugnemen</button>`;
     else if(!sw&&(!m||m===giver)){const left=MAXGEEF-given(giver,i.d);acts+=`<button class="sw" data-give="${esc(i.key)}" type="button"${left<=0?' disabled':''}>${left<=0?'Doorgeven op deze week':'Geef aan '+esc(nm(other(giver)))+' ('+left+')'}</button>`}
-    if(m&&m!==i.who&&i.d<=today){const pid=today+'_'+i.t.id+'_'+m;acts+=`<button class="sw" data-poke="${esc(i.key)}" type="button"${pokes[pid]?' disabled':''}>${pokes[pid]?'Gepord':'Por '+esc(nm(i.who))}</button>`}
+    const mk=myKey();if(mk&&mk!==i.who&&i.d<=today){const pid=today+'_'+i.t.id+'_'+mk;acts+=`<button class="sw" data-poke="${esc(i.key)}" type="button"${pokes[pid]?' disabled':''}>${pokes[pid]?'Gepord':'Por '+esc(nm(i.who))}</button>`}
   }
   return `<div class="row${isDone?' done':''}" style="--c:${col(i.who)}"><button class="chk" data-done="${esc(i.key)}" aria-pressed="${isDone}" aria-label="${esc(i.t.title)} ${isDone?'niet ':''}afvinken" type="button">${CHECK}</button><div class="txt"><div class="tt">${esc(i.t.title)}</div><div class="meta">${bits}</div></div>${acts?`<div class="ra">${acts}</div>`:''}</div>`;
 }
@@ -338,10 +339,13 @@ function render(){
   if(view==='dag')renderDag();else if(view==='week')renderWeek();else if(view==='boods')renderBoods();else renderAlle();
   if(!hasS&&sLoaded&&!$('ov').dataset.open&&myId&&canWrite)openSettings();
 }
-function isViewer(){return !!myId&&!me()&&(S.viewers||[]).includes(myId)}
+function isParent(){return !!myId&&!me()&&(S.parents||[]).includes(myId)}
+function isViewer(){return !!myId&&!me()&&!isParent()&&(S.viewers||[]).includes(myId)}
+const myKey=()=>me()||(isParent()?'p':null);
+const who2=p=>p.fromName||(p.from==='p'?'Papa of mama':nm(p.from));
 function applyRole(){
   if(!myId)return;const v=isViewer();canWrite=!v;
-  $('newTask').classList.toggle('hide',v);
+  $('newTask').classList.toggle('hide',v);$('sendMsg').classList.toggle('hide',!isParent());
   $('role').classList.toggle('hide',!v);
   if(v)$('role').textContent='Je kijkt mee. Alleen '+nm('a')+' en '+nm('b')+' kunnen taken aanpassen of afvinken.';
 }
@@ -354,12 +358,13 @@ function openSettings(){
   if(isViewer()){openDlg(`<h2>Meekijken</h2><p>Je kijkt mee met het takenbord van ${esc(nm('a'))} en ${esc(nm('b'))}. Je ziet alles, maar alleen zij kunnen taken aanpassen of afvinken.</p><p class="note">Ingelogd als ${esc(myId||'')}.</p><div class="acts"><button class="btn ghost" id="logout" type="button">Uitloggen</button><span class="sp"></span><button class="btn" data-close type="button">Sluiten</button></div>`);return}
   const m=me(),first=!hasS,em=S.emails||{};
   const ea=first?(myId||''):(em.a||''),eb=em.b||'';
-  const topic=m&&S.topics?S.topics[m]:'';
+  const mk=myKey(),topic=mk&&S.topics?S.topics[mk]:'';
   openDlg(`<h2>${first?'Takenbord instellen':'Instellingen'}</h2><p class="note">Geldt voor jullie allebei. Alleen deze twee Google-accounts kunnen het takenbord openen.</p>
   <div class="two"><label class="f"><span>Naam 1</span><input id="sa" value="${esc(S.names.a)}" maxlength="20"></label><label class="f"><span>Google-adres 1</span><input id="ea" type="email" value="${esc(ea)}"></label></div>
   <div class="two"><label class="f"><span>Naam 2</span><input id="sb" value="${esc(S.names.b)}" maxlength="20"></label><label class="f"><span>Google-adres 2</span><input id="eb" type="email" value="${esc(eb)}"></label></div>
   <div class="two"><label class="f"><span>Ouders vertrekken</span><input id="ss" type="date" value="${esc(S.start)}"></label><label class="f"><span>Ouders terug</span><input id="se" type="date" value="${esc(S.end)}"></label></div>
-  <label class="f"><span>Meekijkers, alleen lezen (bijv. papa en mama)</span><input id="sv" value="${esc((S.viewers||[]).join(', '))}" placeholder="papa@gmail.com, mama@gmail.com"></label><p class="note" style="margin-top:-6px">Google-adressen, gescheiden door komma's. Zij kunnen alles zien maar niets aanpassen.</p>
+  <label class="f"><span>Ouders, mogen alles</span><input id="sp" value="${esc((S.parents||[]).join(', '))}" placeholder="papa@gmail.com, mama@gmail.com"></label><p class="note" style="margin-top:-6px">Kunnen taken en boodschappen toevoegen, afvinken, porren en berichtjes sturen.</p>
+  <label class="f"><span>Alleen meekijken</span><input id="sv" value="${esc((S.viewers||[]).join(', '))}" placeholder="opa@gmail.com"></label><p class="note" style="margin-top:-6px">Google-adressen, gescheiden door komma's. Zien alles, kunnen niets aanpassen.</p>
   ${topic?`<div class="f"><span>Meldingen op je telefoon</span><p class="note" style="margin-top:0">Installeer de app ntfy, tik op + en abonneer je op dit kanaal (server ntfy.sh). Houd de naam geheim.</p><div class="who"><code style="padding:10px;background:var(--card);border-radius:8px;overflow-wrap:anywhere">${esc(topic)}</code><button class="btn ghost" id="copyT" type="button">Kopieer</button><button class="btn ghost" id="testT" type="button">Testmelding</button></div></div>`:''}
   <p class="note">Ingelogd als ${esc(myId||'')}.</p>
   <p class="alert hide" id="dmsg" role="alert"></p>
@@ -409,6 +414,19 @@ async function give(key){
   await w(()=>db.collection('porren').doc(today+'_'+id+'_give').set({kind:'give',to:other(from),from,text:txt,task:id,date:today,at:new Date().toISOString(),seen:false}));
   push(other(from),'Taak doorgegeven',nm(from)+' '+txt);
 }
+function openMessage(){
+  openDlg(`<h2>Bericht sturen</h2><div class="f"><span>Aan</span><div class="who"><button class="btn ghost" data-to="a" aria-pressed="false" type="button">${esc(nm('a'))}</button><button class="btn ghost" data-to="b" aria-pressed="false" type="button">${esc(nm('b'))}</button><button class="btn ghost" data-to="ab" aria-pressed="true" type="button">Allebei</button></div></div>
+  <label class="f"><span>Bericht</span><input id="mt" maxlength="200" placeholder="Bijv. vergeet de planten niet"></label><p class="alert hide" id="dmsg" role="alert"></p>
+  <div class="acts"><span class="sp"></span><button class="btn ghost" data-close type="button">Annuleren</button><button class="btn" id="sendM" type="button">Versturen</button></div>`);
+  $('dlg').dataset.to='ab';
+}
+async function sendMessage(){
+  const text=$('mt').value.trim();if(!text){$('mt').focus();return}
+  const tos=$('dlg').dataset.to==='ab'?['a','b']:[$('dlg').dataset.to];closeDlg();
+  for(const to of tos){const rec={kind:'bericht',to,from:'p',fromName:myName,text,date:today,at:new Date().toISOString(),seen:false};
+    if(!await w(()=>db.collection('porren').add(rec)))return;push(to,'Bericht van '+myName,text)}
+  msg('Bericht verstuurd.');setTimeout(()=>msg(''),3000);
+}
 async function ack(id){
   const p=pokes[id];if(!p)return;const t=tasks.find(x=>x.id===p.task);
   pokes[id]={...p,seen:true};render();
@@ -423,10 +441,11 @@ async function gDel(id){groc=groc.filter(x=>x.id!==id);render();await w(()=>db.c
 async function gClear(){const ids=groc.filter(g=>g.done).map(g=>g.id);groc=groc.filter(g=>!g.done);render();for(const id of ids)if(!await w(()=>db.collection('boodschappen').doc(id).delete()))break}
 async function undo(key){delete swaps[key];render();await w(()=>db.collection('ruil').doc(key).delete())}
 async function poke(key){
-  const m=me();if(!m)return;const [d,id]=split(key);const t=tasks.find(x=>x.id===id);if(!t)return;
-  const pid=today+'_'+id+'_'+m;const rec={kind:'por',to:other(m),from:m,text:'"'+t.title+'"'+(d<today?' (van '+nice(d)+')':'')+' moet nog gebeuren. Niet vergeten!',task:id,date:today,at:new Date().toISOString(),seen:false};
+  const m=myKey();if(!m)return;const [d,id]=split(key);const t=tasks.find(x=>x.id===id);if(!t)return;
+  const to=whoFor(t,d);if(to==='samen'||to===m)return;
+  const pid=today+'_'+id+'_'+m;const rec={kind:'por',to,from:m,fromName:m==='p'?myName:'',text:'"'+t.title+'"'+(d<today?' (van '+nice(d)+')':'')+' moet nog gebeuren. Niet vergeten!',task:id,date:today,at:new Date().toISOString(),seen:false};
   pokes[pid]=rec;render();await w(()=>db.collection('porren').doc(pid).set(rec));
-  push(rec.to,nm(m)+' port je',rec.text);
+  push(rec.to,who2(rec)+' port je',rec.text);
 }
 async function seen(id){const p=pokes[id];if(!p)return;pokes[id]={...p,seen:true};render();await w(()=>db.collection('porren').doc(id).update({seen:true}))}
 const PRESET=[
@@ -463,6 +482,9 @@ async function onClick(e){
   if(b.dataset.poke){poke(b.dataset.poke);return}
   if(b.dataset.seen){seen(b.dataset.seen);return}
   if(b.dataset.ack){ack(b.dataset.ack);return}
+  if(b.id==='sendMsg'){openMessage();return}
+  if(b.id==='sendM'){await sendMessage();return}
+  if(b.dataset.to){$('dlg').dataset.to=b.dataset.to;$('dlg').querySelectorAll('[data-to]').forEach(x=>x.setAttribute('aria-pressed',x===b));return}
   if(b.dataset.gtog){if(canWrite)gTog(b.dataset.gtog);return}
   if(b.dataset.gdel){if(canWrite)gDel(b.dataset.gdel);return}
   if(b.id==='gclear'){gClear();return}
@@ -471,12 +493,14 @@ async function onClick(e){
   if(b.id==='saveS'){
     const s=JSON.parse(JSON.stringify(S));s.names={a:$('sa').value.trim()||'Persoon 1',b:$('sb').value.trim()||'Persoon 2'};s.start=$('ss').value;s.end=$('se').value;
     s.emails={a:$('ea').value.trim().toLowerCase(),b:$('eb').value.trim().toLowerCase()};
-    s.viewers=[...new Set($('sv').value.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
-    const bad=s.viewers.filter(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));if(bad.length){msg('Dit is geen geldig e-mailadres: '+bad.join(', '));return}
-    s.viewers=s.viewers.filter(x=>x!==s.emails.a&&x!==s.emails.b);
+    const list=id=>[...new Set($(id).value.split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean))];
+    s.parents=list('sp');s.viewers=list('sv');
+    const bad=[...s.parents,...s.viewers].filter(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));if(bad.length){msg('Dit is geen geldig e-mailadres: '+bad.join(', '));return}
+    const mine=[s.emails.a,s.emails.b];s.parents=s.parents.filter(x=>!mine.includes(x));s.viewers=s.viewers.filter(x=>!mine.includes(x)&&!s.parents.includes(x));
+    if(myId&&!mine.includes(myId)&&!s.parents.includes(myId)){msg('Je kunt jezelf niet uit de lijst met ouders halen.');return}
     if(!s.emails.a||!s.emails.b){msg('Vul beide Google-adressen in.');return}
     if(s.start&&s.end&&s.end<s.start){msg('De terugkomstdatum ligt vóór de vertrekdatum.');return}
-    s.topics=s.topics||{};for(const k of['a','b'])if(!s.topics[k])s.topics[k]='takenbord-'+k+'-'+rnd();
+    s.topics=s.topics||{};for(const k of['a','b','p'])if(!s.topics[k])s.topics[k]='takenbord-'+k+'-'+rnd();
     delete s.ids;S=s;hasS=true;closeDlg();msg('');render();await w(()=>db.doc('huis/instellingen').set(s));return}
   if(b.id==='copyT'){try{await navigator.clipboard.writeText(S.topics[me()]);b.textContent='Gekopieerd'}catch(e){b.textContent='Selecteer en kopieer'}return}
   if(b.id==='testT'){await push(me(),'Testmelding','Meldingen van het takenbord komen binnen.');b.textContent='Verstuurd';return}
@@ -544,7 +568,7 @@ render();
   auth=AU.getAuth(app);db=makeDb(F,fs);
   AU.onAuthStateChanged(auth,u=>{
     if(!u){myId=null;canWrite=false;subs.forEach(x=>x());subs=[];$('lock').classList.remove('hide');$('login').classList.remove('hide');return}
-    myId=(u.email||'').toLowerCase();canWrite=true;$('newTask').classList.remove('hide');$('lock').classList.add('hide');start();
+    myId=(u.email||'').toLowerCase();myName=(u.displayName||'').split(' ')[0]||'Papa of mama';canWrite=true;$('newTask').classList.remove('hide');$('lock').classList.add('hide');start();
   });
 })();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
