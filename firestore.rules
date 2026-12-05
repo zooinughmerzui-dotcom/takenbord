@@ -1,15 +1,24 @@
 rules_version = '2';
-// Only these two Google accounts can read or write anything.
-// De echte versie met jullie adressen staat alleen in Firebase console > Firestore Database > Rules.
+// Twee broers mogen lezen en schrijven; meekijkers (in huis/instellingen.viewers) mogen alleen lezen.
+// De echte versie met de adressen van de broers staat alleen in Firebase console > Firestore Database > Rules.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function allowed() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email.lower() in ['ADRES_1@gmail.com', 'ADRES_2@gmail.com'];
+    function email() {
+      return request.auth.token.email.lower();
+    }
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function writer() {
+      return signedIn() && email() in ['ADRES_1@gmail.com', 'ADRES_2@gmail.com'];
+    }
+    function viewer() {
+      return signedIn()
+        && email() in get(/databases/$(database)/documents/huis/instellingen).data.get('viewers', []);
     }
     match /{document=**} {
-      allow read, write: if allowed();
+      allow read: if writer() || viewer();
+      allow write: if writer();
     }
   }
 }
